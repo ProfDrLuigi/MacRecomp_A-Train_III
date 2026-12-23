@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the packaged editor and game in isolated, hidden Metal windows."""
-import argparse, os, platform, plistlib, shutil, subprocess, struct, tempfile
+import argparse, os, plistlib, shutil, subprocess, struct, tempfile
 from pathlib import Path
 
 parser=argparse.ArgumentParser(description=__doc__)
@@ -12,7 +12,7 @@ args=parser.parse_args()
 if not __debug__:
     parser.error("Run tests with Python assertions enabled")
 prefix=["/usr/bin/arch", "-"+args.arch] if args.arch else []
-translated=args.arch=="x86_64" and platform.machine()=="arm64"
+intel_test=args.arch=="x86_64"
 bundle=args.bundle.resolve()/'Contents'
 game=bundle/'MacOS/A-Train III'
 editor=bundle/'MacOS/A-Train Construction Set'
@@ -31,9 +31,9 @@ with (out/'editor-display.plist').open('wb') as file:
                        Language=0,ToolbarX=0,ToolbarY=-1,GameSpeed=0,SmoothTrains=False,ModernHouses=False),file)
 subprocess.run([*prefix,game,'--import',args.media.resolve()],env=env,check=True)
 def run(app,name,seconds,**actions):
-    # The translated slice spends more wall-clock time rendering the initial
-    # guest map on an ARM host. Leave time for the same injected menu events.
-    seconds=seconds*2+4 if translated else seconds
+    # Give the Intel slice more time, including when both this Python
+    # interpreter and the game run through Rosetta.
+    seconds=seconds*2+4 if intel_test else seconds
     settings=env.copy()
     if app==editor:
         settings['MR_DISPLAY_PREFS_PATH']=str(out/'editor-display.plist')
@@ -55,9 +55,9 @@ def run(app,name,seconds,**actions):
     return data
 
 def check_launch():
-    log=run(game,'launch',12 if translated else 6,
-            MR_ZOOM='4' if translated else '1',
-            MRCLICK='52,10,8' if translated else '52,10,26',MR_MENU_PICK='80,86',
+    log=run(game,'launch',12 if intel_test else 6,
+            MR_ZOOM='4' if intel_test else '1',
+            MRCLICK='52,10,8' if intel_test else '52,10,26',MR_MENU_PICK='80,86',
             MR_EDITOR_SHOT=str(out/'editor.ppm'))
     assert log.count('[editor] launched pid=')==1 and "OpenRF 'Example_7'" in log
     assert '[pause] active=1' in log and '[pause] Construction Set opened' in log
@@ -85,10 +85,10 @@ def check_editor_menu():
 def check_classic_controls():
     display_path=out/'display.plist'
     display=plistlib.loads(display_path.read_bytes())
-    zoom=4 if translated else 2
+    zoom=4 if intel_test else 2
     display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4)
     display_path.write_bytes(plistlib.dumps(display))
-    log=run(game,'classic-controls',8 if translated else 6,MR_LANGUAGE='en',MR_MODERN_HOUSES='0',
+    log=run(game,'classic-controls',8 if intel_test else 6,MR_LANGUAGE='en',MR_MODERN_HOUSES='0',
             MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1')
     assert f'[toolbar] zoom delta=1 level={zoom+1}' in log
     assert f'[toolbar] zoom delta=-1 level={zoom}' in log
