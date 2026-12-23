@@ -4,12 +4,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <SDL.h>
 #include "macrecomp/native_text.h"
 #include "macrecomp/music.h"
 extern int plat_get_language(void);
 extern int mr_lot_boundaries,mr_editor_mode;
 extern int plat_panel_percent(void),plat_toolbar_percent(void),plat_toolbar_bottom(void);
-extern void plat_set_ui_sizes(int,int,int);
+extern int plat_auto_hide_menu(void),plat_rail_cursor(void),plat_edge_scroll(void);
+extern void plat_set_ui_sizes(int,int,int,int,int,int);
 extern void mr_install_manual(NSMenu *,NSMenuItem *);
 
 static NSString *ui_label(NSArray<NSString *> *labels){
@@ -18,6 +20,43 @@ static NSString *ui_label(NSArray<NSString *> *labels){
     return [NSString stringWithUTF8String:mr_extra_string(key,(int)strlen(key))];
 }
 #include "native_menu_text.inc"
+
+// Ask AppKit for the user's actual arrow, including its shadow and
+// hotspot. The SDL surface and the hotspot use the same point scale.
+SDL_Surface *plat_arrow_surface(int height,int *hot_x,int *hot_y){
+    @autoreleasepool {
+        NSCursor *cursor=[NSCursor arrowCursor];
+        NSImage *image=cursor.image;
+        NSSize size=image.size;
+        if(!image||size.width<=0||size.height<=0)return NULL;
+        double scale=height/18.;
+        int w=MAX(1,lround(size.width*scale)),h=MAX(1,lround(size.height*scale));
+        SDL_Surface *surface=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);
+        if(!surface)return NULL;
+        CGColorSpaceRef rgb=CGColorSpaceCreateDeviceRGB();
+        CGContextRef context=CGBitmapContextCreate(surface->pixels,w,h,8,surface->pitch,rgb,
+            kCGBitmapByteOrder32Little|kCGImageAlphaPremultipliedFirst);
+        CGColorSpaceRelease(rgb);
+        if(!context){SDL_FreeSurface(surface);return NULL;}
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext=[NSGraphicsContext graphicsContextWithCGContext:context flipped:NO];
+        CGContextSetInterpolationQuality(context,kCGInterpolationHigh);
+        [image drawInRect:NSMakeRect(0,0,w,h) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
+        [NSGraphicsContext restoreGraphicsState];
+        CGContextRelease(context);
+        // Core Graphics premultiplies alpha, SDL expects straight colors.
+        for(int y=0;y<h;y++){
+            uint8_t *p=(uint8_t *)surface->pixels+y*surface->pitch;
+            for(int x=0;x<w;x++,p+=4){
+                if(p[3]&&p[3]!=255)
+                    for(int i=0;i<3;i++)p[i]=MIN(255,(p[i]*255+p[3]/2)/p[3]);
+            }
+        }
+        *hot_x=SDL_clamp((int)lround(cursor.hotSpot.x*w/size.width),0,w-1);
+        *hot_y=SDL_clamp((int)lround(cursor.hotSpot.y*h/size.height),0,h-1);
+        return surface;
+    }
+}
 
 int plat_system_dark_mode(void){
     @autoreleasepool {
@@ -101,7 +140,10 @@ int plat_load_display_settings(int *width,int *height,int *zoom,int *smooth,int 
         if(settings[@"ToolbarX"])*toolbar_x=[settings[@"ToolbarX"] intValue];
         if(settings[@"ToolbarY"])*toolbar_y=[settings[@"ToolbarY"] intValue];
         if(settings[@"GameSpeed"])*speed=[settings[@"GameSpeed"] intValue];
-        plat_set_ui_sizes([settings[@"PanelScale"] intValue],[settings[@"ToolbarScale"] intValue],[settings[@"ToolbarBottom"] boolValue]);
+        plat_set_ui_sizes([settings[@"PanelScale"] intValue],[settings[@"ToolbarScale"] intValue],[settings[@"ToolbarBottom"] boolValue],
+                          !settings[@"AutoHideMenu"]||[settings[@"AutoHideMenu"] boolValue],
+                          !settings[@"RailCursor"]||[settings[@"RailCursor"] boolValue],
+                          [settings[@"EdgeScroll"] boolValue]);
         if(settings[@"ModernHouses"])*modern_houses=[settings[@"ModernHouses"] boolValue];
         if(!mr_editor_mode&&settings[@"ModernMusic"])mr_music_choose([settings[@"ModernMusic"] boolValue]);
         mr_lot_boundaries=[settings[@"LotBoundaries"] boolValue];
@@ -116,7 +158,7 @@ void plat_save_display_settings(int width,int height,int zoom,int smooth,int ful
         if(![[NSFileManager defaultManager] createDirectoryAtURL:[url URLByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:&error]){
             fprintf(stderr,"Display settings: %s\n",error.localizedDescription.UTF8String);return;
         }
-        NSDictionary *settings=@{@"Width":@(width),@"Height":@(height),@"Zoom":@(zoom),@"SmoothZoom":@(smooth!=0),@"Fullscreen":@(fullscreen!=0),@"Language":@(german),@"German":@(german==1),@"PanelScale":@(plat_panel_percent()),@"ToolbarScale":@(plat_toolbar_percent()),@"ToolbarBottom":@(plat_toolbar_bottom()!=0),@"ToolbarX":@(toolbar_x),@"ToolbarY":@(toolbar_y),@"GameSpeed":@(speed),@"SmoothTrains":@(train_smoothing!=0),@"ModernHouses":@(modern_houses!=0),@"ModernMusic":@(mr_music_modern()!=0),@"LotBoundaries":@(mr_lot_boundaries!=0)};
+        NSDictionary *settings=@{@"Width":@(width),@"Height":@(height),@"Zoom":@(zoom),@"SmoothZoom":@(smooth!=0),@"Fullscreen":@(fullscreen!=0),@"Language":@(german),@"German":@(german==1),@"PanelScale":@(plat_panel_percent()),@"ToolbarScale":@(plat_toolbar_percent()),@"ToolbarBottom":@(plat_toolbar_bottom()!=0),@"AutoHideMenu":@(plat_auto_hide_menu()!=0),@"RailCursor":@(plat_rail_cursor()!=0),@"EdgeScroll":@(plat_edge_scroll()!=0),@"ToolbarX":@(toolbar_x),@"ToolbarY":@(toolbar_y),@"GameSpeed":@(speed),@"SmoothTrains":@(train_smoothing!=0),@"ModernHouses":@(modern_houses!=0),@"ModernMusic":@(mr_music_modern()!=0),@"LotBoundaries":@(mr_lot_boundaries!=0)};
         NSData *data=[NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
         if(!data||![data writeToURL:url options:NSDataWritingAtomic error:&error]){
             fprintf(stderr,"Display settings: %s\n",error.localizedDescription.UTF8String);return;

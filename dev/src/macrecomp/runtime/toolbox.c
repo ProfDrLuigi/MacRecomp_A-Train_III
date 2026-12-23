@@ -839,6 +839,23 @@ static uint32_t new_handle_data(uint32_t size) {
     if(!data||!handle) return 0;
     m68k_w32(handle,data); hsz_set(handle,size); return handle;
 }
+// IUGetIntl(1) supplies seven Str15 weekday slots followed by twelve
+// Str15 months. The game passes each month’s payload to sprintf as a
+// C string, so keep the unused bytes zero. Reuse the handle every tick.
+static uint32_t calendar_handle(void){
+    static uint32_t handle;
+    if(!handle){
+        handle=new_handle_data(7*16+12*16);
+        if(!handle)return 0;
+        uint32_t base=m68k_r32(handle)+7*16;
+        for(int month=1;month<=12;month++,base+=16){
+            m68k_w8(base,2);
+            m68k_w8(base+1,'0'+month/10);
+            m68k_w8(base+2,'0'+month%10);
+        }
+    }
+    return handle;
+}
 static uint32_t sized_handle_data(uint32_t handle,uint32_t size) {
     if(!handle) return 0;
     uint32_t old=m68k_r32(handle);
@@ -2018,7 +2035,27 @@ int mr_game_string(unsigned index,char text[256]){
     }
     text[0]=0;return 0;
 }
+// Use the game's own year counter for the clock and the bank's loan dates.
+static void format_date(char date[16],int year,int month,int day){
+    int lang=plat_get_language();
+    if(lang==MR_JA||lang==MR_ZH)snprintf(date,16,"%02d/%02d/%02d",year,month,day);
+    else if(lang==MR_EN)snprintf(date,16,"%02d/%02d/%02d",month,day,year);
+    else{
+        char sep=lang==MR_DE?'.':lang==MR_NL?'-':'/';
+        snprintf(date,16,"%02d%c%02d%c%02d",day,sep,month,sep,year);
+    }
+}
 int mr_localize_text(char text[256],int length){
+    if(length>=8&&length<=10&&text[2]=='/'&&text[5]=='/'){
+        char raw[11];
+        memcpy(raw,text,length);raw[length]=0;
+        int m,d,y,n=0;
+        if(sscanf(raw,"%2d/%2d/%4d%n",&m,&d,&y,&n)==3&&n==length&&
+           m>=1&&m<=12&&d>=1&&d<=31&&y>=0){
+            format_date(text,y,m,d);
+            return (int)strlen(text);
+        }
+    }
     const char *translation=mr_localized_message(text,length);
     if(translation==text)return length;
     size_t n=strlen(translation);
@@ -2165,10 +2202,15 @@ static int localized_menu_length(uint32_t address,int length){
     char label[256];localized_label(label,address,length);
     return mr_text_columns(label);
 }
+static int menu_hidden(uint32_t p){
+    return p&&m68k_r16(p)==131&&plat_preferences_gear();
+}
 static int menu_left(int index) {
     int x=5;
     for(int i=0;i<index;i++){
-        uint32_t p=menu_data(i);int n=localized_menu_length(p+15,m68k_r8(p+14));
+        uint32_t p=menu_data(i);
+        if(menu_hidden(p))continue;
+        int n=localized_menu_length(p+15,m68k_r8(p+14));
         x+=16+8*n;
     }
     return x;
@@ -2639,7 +2681,7 @@ static uint32_t centered_text_entry,right_text_entry;
 void mr_set_text_alignment_entries(uint32_t centered,uint32_t right){centered_text_entry=centered;right_text_entry=right;}
 static InfoText info_text[INFO_TEXT_CAP];
 static unsigned info_text_count;
-static int current_game_hour=-1,night_clock;
+static int current_game_hour=-1,night_clock,game_minute,game_year,game_month,game_day;
 int mr_night_clock(void){
     // In this release the hour display is refreshed on the hour only.
     // The scenario clock advances 162 simulation steps per game hour.
@@ -2650,6 +2692,16 @@ int mr_night_clock(void){
     return night_clock;
 }
 int mr_game_hour(void){return current_game_hour;}
+int mr_game_clock(char date[16],char time[8],int show_year){
+    if(current_game_hour<0)return 0;
+    int lang=plat_get_language();
+    if(show_year)format_date(date,game_year,game_month,game_day);
+    else if(lang==MR_EN||lang==MR_JA||lang==MR_ZH)
+        snprintf(date,16,"%02d/%02d",game_month,game_day);
+    else snprintf(date,16,"%02d.%02d.",game_day,game_month);
+    snprintf(time,8,"%02d:%02d",current_game_hour,game_minute);
+    return 1;
+}
 static void forget_info_window(uint32_t w){
     if(w==speed_dialog_owner){speed_dialog_owner=speed_control_record=0;}
     for(unsigned i=0;i<info_text_count;i++)if(info_text[i].owner==w)info_text[i].owner=0;
@@ -2779,8 +2831,10 @@ static int capture_info_text(uint32_t base,int screen,Rect box,const uint8_t *te
     record->label=(MRInfoLabel){.box=box,.layout=layout,.alignment=alignment,.paragraph=paragraph,.length=length,.argb=display_index_color(foreground),.background=background};
     memcpy(record->label.text,text,length);record->label.text[length]=0;
     if(g_win_proc[i]==8){
-        int month,day,hour,minute;
-        if(sscanf(record->label.text,"%d %d %d:%d",&month,&day,&hour,&minute)==4&&hour>=0&&hour<24&&minute>=0&&minute<60){
+        int year,month,day,hour,minute;
+        if(sscanf(record->label.text,"%d %d %d %d:%d",&year,&month,&day,&hour,&minute)==5&&
+           month>=1&&month<=12&&day>=1&&day<=31&&hour>=0&&hour<24&&minute>=0&&minute<60){
+            game_year=year;game_month=month;game_day=day;game_minute=minute;
             current_game_hour=hour;night_clock=((hour+12)%24)*60+minute;
         }
     }
@@ -2868,6 +2922,7 @@ int mr_menu_entries(int popup,MRMenuEntry *entries,int capacity){
     if(!popup){
         for(int i=0;i<menu_count&&n<capacity;i++){
             uint32_t p=menu_data(i);
+            if(menu_hidden(p))continue;
             MRMenuEntry *entry=&entries[n++];
             *entry=(MRMenuEntry){.box={0,menu_left(i),19,menu_left(i+1)},
                                  .selected=i==menu_active,.enabled=menu_enabled(p,0)};
@@ -2902,6 +2957,7 @@ MRMenuPalette mr_menu_palette(void){
 void mr_compose_desktop(uint32_t *frame) {
     if(!frame)return;
     sync_window_order();
+    uint32_t backdrop=mr_game_window_visible()?0xff33383du:0xff000000u;
     /* Preserve all original drawing inside windows. Neutralize the desktop
      * only where the white backing screen is exposed. */
     for(int y=0;y<QD_H;y++)for(int x=0;x<QD_W;x++){
@@ -2910,7 +2966,7 @@ void mr_compose_desktop(uint32_t *frame) {
         for(int i=0;i<g_nwins;i++)if(g_wins[i]&&m68k_r8(g_wins[i]+110)&&
             x>=g_win_bounds[i].left&&x<g_win_bounds[i].right&&
             y>=g_win_bounds[i].top&&y<g_win_bounds[i].bottom){inside=1;break;}
-        if(!inside)frame[y*QD_W+x]=0xff33383du;
+        if(!inside)frame[y*QD_W+x]=backdrop;
     }
     overlay_scrollbars(frame);overlay_titlebars(frame);
 }
@@ -2952,6 +3008,14 @@ int mr_menu_popup_bounds(Rect *box){
     return rows>0;
 }
 static uint32_t track_menu(int h,int v) {
+    if(h==MR_GEAR_MENU_X&&v==10){
+        for(int i=0;i<menu_count;i++){
+            uint32_t p=menu_data(i);
+            if(menu_hidden(p)&&menu_enabled(p,0)&&menu_item(p,2)&&menu_enabled(p,2))
+                return (131u<<16)|2u;
+        }
+        return 0;
+    }
     menu_active=menu_at(h);menu_hover=-1;
     if(menu_active<0||!menu_enabled(menu_data(menu_active),0)){menu_active=-1;return 0;}
     int first_release=0;
@@ -4775,11 +4839,8 @@ void m68k_trap(uint16_t raw){
             if(getenv("MRIU")) fprintf(stderr, "[iu2] %s\n", buf);
         }
         else if(sel == 6){ // IUGetIntl(resource ID) -> Handle
-            // No system itl0 resource. Consume the ID and return a real
-            // nil handle so the caller uses its default thousands separator.
-            // A stale stack word here could insert a NUL in every amount.
-            (void)pop16();
-            ret32(0);
+            // Leave itl0 absent to preserve the default thousands separator.
+            ret32(pop16()==1?calendar_handle():0);
         }
         else if(sel == 10 || sel == 12){  /* IUMagString / IUMagIDString */
             int blen = (int)(int16_t)pop16(), alen = (int)(int16_t)pop16();

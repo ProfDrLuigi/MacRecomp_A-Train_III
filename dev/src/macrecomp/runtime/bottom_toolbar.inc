@@ -28,6 +28,35 @@ static void dock_reports(SDL_Rect body,int modern){
         sat_caption(inset(box,SDL_max(1,box.h/8)),title,MR_TEXT_CENTER,ink);
     }
 }
+static void draw_status_strip(SDL_Rect bar){
+    char date[16]="",time[8]="",assets[32],cash[32];
+    mr_game_clock(date,time,1);
+    format_funds(assets,mr_company_assets());
+    format_funds(cash,(int32_t)m68k_r32(0xfaa10));
+    // Fixed columns keep the clock and captions still as balances change.
+    const char *values[]={date,time,funds_label(0),assets,funds_label(1),cash};
+    const int columns[]={0,15,27,51,68,81,100};
+    int edge=SDL_max(1,bar.h/22),gap=SDL_min(bar.h/4,bar.w/80);
+    int h=SDL_min(bar.h*7/10,bar.w/21);
+    fill_menu_rect(bar,0xff000000);
+    fill_menu_rect((SDL_Rect){bar.x,bar.y,bar.w,edge},0xff49c6bd);
+    for(int i=0;i<6;i++){
+        int x=bar.x+bar.w*columns[i]/100,right=bar.x+bar.w*columns[i+1]/100;
+        SDL_Rect box={x+gap,bar.y+(bar.h-h+edge)/2,right-x-2*gap,h};
+        if(i==2||i==4)
+            fill_menu_rect((SDL_Rect){x,bar.y+bar.h/5,edge,bar.h*3/5},0xff2a7776);
+        int amount=i==3||i==5;
+        sat_caption(box,values[i],i<2?MR_TEXT_CENTER:amount?MR_TEXT_RIGHT:MR_TEXT_LEFT,
+                    amount?GOLD:CREAM);
+    }
+    if(getenv("MR_MENU_RENDER_TRACE")){
+        static int traced;
+        if(!traced&&*date){
+            fprintf(stderr,"[status-strip] %s %s assets=%s cash=%s\n",date,time,assets,cash);
+            traced=1;
+        }
+    }
+}
 static void dock_status(SDL_Rect body,int modern){
     // Use the same calendar and cash balance as the original status
     // display and the menu. Both keep ticking while a palette is open.
@@ -38,26 +67,47 @@ static void dock_status(SDL_Rect body,int modern){
     uint32_t bg=modern?0xff00272e:0xff42443f;
     classic_frame(clock,edge,bg);
     classic_frame(funds,edge,bg);
-    MRInfoLabel labels[16];
-    int count=mr_info_labels(mr_game_map_owner(),labels,16);
-    for(int i=0;i<count;i++){
-        int month,day,hour,minute;
-        if(sscanf(labels[i].text,"%d %d %d:%d",&month,&day,&hour,&minute)!=4)continue;
-        char date[48];
-        if(current_language==MR_EN||current_language==MR_JA||current_language==MR_ZH)
-            snprintf(date,sizeof date,"%02d/%02d       %02d:%02d",month,day,hour,minute);
-        else
-            snprintf(date,sizeof date,"%02d.%02d.       %02d:%02d",day,month,hour,minute);
-        sat_caption(inset(clock,clock.h/5),date,MR_TEXT_CENTER,modern?CREAM:0xffffffff);
-        break;
+    char date[16],time[8],stamp[40];
+    if(mr_game_clock(date,time,0)){
+        snprintf(stamp,sizeof stamp,"%s       %s",date,time);
+        sat_caption(inset(clock,clock.h/5),stamp,MR_TEXT_CENTER,modern?CREAM:0xffffffff);
     }
-    static const char *const names[]={"Cash","Bargeld","Liquidit\216s","Efectivo"};
     char cash[32];format_funds(cash,(int32_t)m68k_r32(0xfaa10));
     SDL_Rect label=inset(funds,funds.h/5),value=label;
-    label.w=label.w*2/5;
-    value.x+=label.w;value.w-=label.w;
-    sat_caption(label,ui_choice(names),MR_TEXT_LEFT,modern?CREAM:0xffffffff);
+    int gap=SDL_max(2,label.w/24);
+    label.w=(label.w-gap)*2/5;
+    value.x+=label.w+gap;value.w-=label.w+gap;
+    sat_caption(label,funds_label(1),MR_TEXT_LEFT,modern?CREAM:0xffffffff);
     sat_caption(value,cash,MR_TEXT_RIGHT,modern?GOLD:0xffffffff);
+}
+// Only the icon scales. The full button face retains its original hit box.
+static void dock_art(int i,SDL_Rect box,int selected){
+    SDL_Rect src=icon_art(i);
+    if(!dock_glyphs){
+        SDL_Texture *active=selected?art_texture(2010+i):NULL;
+        SDL_RenderCopy(ren,active?active:art_texture(2000),active?NULL:&src,&box);
+        return;
+    }
+    well(box,selected?PRIMARY:PAPER);
+    src.x+=24;src.w-=48;src.y+=8;src.h-=16;
+    double scale=fmin(box.w/214.,box.h/(double)(src.h+16));
+    int w=(int)lround(src.w*scale),h=(int)lround(src.h*scale);
+    SDL_Rect dst={box.x+(box.w-w)/2,box.y+(box.h-h)/2,w,h};
+    SDL_RenderCopy(ren,dock_glyphs,&src,&dst);
+}
+static void dock_classic(SDL_Rect src,SDL_Rect box,int selected){
+    // Draw the original one-pixel bevel separately from the square pixels.
+    if(src.w<=4||src.h<=4)return;
+    double scale=fmin(box.w/(double)src.w,box.h/(double)src.h);
+    int line=SDL_max(1,(int)scale);
+    fill_art(box,selected?0xffffff:0x000000);
+    fill_art((SDL_Rect){box.x,box.y,box.w-line,box.h-line},selected?0:0xffffff);
+    SDL_Rect inside=inset(box,line);
+    fill_art(inside,selected?0xdd5511:0xccccaa);
+    src=inset(src,2);
+    int w=(int)lround(src.w*scale),h=(int)lround(src.h*scale);
+    SDL_Rect dst={box.x+(box.w-w)/2,box.y+(box.h-h)/2,w,h};
+    SDL_RenderCopy(ren,tex,&src,&dst);
 }
 static void draw_bottom_toolbar(SDL_Rect body){
     int modern=modern_toolbar();
@@ -71,13 +121,10 @@ static void draw_bottom_toolbar(SDL_Rect body){
         if(!mr_toolbar_cell(i/2,i%2,&guest))continue;
         SDL_Rect box=icon_region(body,i);
         if(modern){
-            SDL_Texture *active=!dozer_active&&original_orange(guest)?art_texture(2010+i):NULL;
-            SDL_Rect neutral=icon_art(i);
-            if(active)SDL_RenderCopy(ren,active,NULL,&box);
-            else SDL_RenderCopy(ren,art_texture(2000),&neutral,&box);
+            dock_art(i,box,!dozer_active&&original_orange(guest));
         }else{
             SDL_Rect src={guest.left,guest.top,guest.right-guest.left,guest.bottom-guest.top};
-            SDL_RenderCopy(ren,tex,&src,&box);
+            dock_classic(src,box,original_orange(guest));
         }
     }
     if(!mr_editor_mode){

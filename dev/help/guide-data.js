@@ -74,7 +74,7 @@ const guides = {
       {
         "title": "Manage the company and stocks",
         "paragraphs": [
-          "Cash and company assets are shown separately in the menu bar. Cash pays for new track, trains and development; asset value includes your holdings. The balance sheet and other reports display income, expenses and taxes.",
+          "With modern graphics and the vertical toolbar, the black strip at the lower left shows the date, time, company assets and cash. Cash pays for new track, trains and development. Asset value includes your holdings. The balance sheet and other reports display income, expenses and taxes.",
           "Review the railway's operating finances before committing to expensive projects. Use the bank's loan options only if the expected revenue can support the cost. Keep liquid funds available for purchases.",
           "The stock market operates during its displayed business hours. Select a company, review the chart and transaction fee, enter a quantity and confirm only when funds are sufficient. All 24 company names use real counterparts, including IBM and Toyota. Prices are simulated."
         ],
@@ -101,8 +101,12 @@ const guides = {
       {
         "title": "Display, language and help",
         "paragraphs": [
-          "Open Options → Preferences to select window resolution, full screen, smooth zoom, train motion and toolbar or panel size. The native macOS menu follows the host language. The game language can be selected independently from Language or Preferences.",
+          "With modern graphics, click the gear beside the speed plus button. With classic graphics, choose Options → Preferences.",
+          "Open Preferences to select window resolution, full screen, smooth zoom, train motion and toolbar or panel size. The native macOS menu follows the host language. The game language can be selected independently from Language or Preferences.",
           "Select “Toolbar at bottom” in Preferences to fix the two rows of tools across the full width of the window. Clear it to restore the movable vertical toolbar. The date, time and cash appear on the right of the bottom toolbar. The balances in the menu bar are hidden.",
+          "Move the pointer to the top edge of the game window or press Tab to show the menu. Clear “Auto-hide menu” in Preferences to keep it visible.",
+          "Clear “Railway cursor” in Preferences to use the macOS pointer.",
+          "Enable “Scroll at map edges” to pan by resting the pointer near an edge of the visible map. On Retina displays, both pointers scale with the information windows.",
           "Open the Help menu to read this illustrated guide, search for topics and switch its language. Zoom with the minus and plus buttons or Command-minus/Command-equals; click the percentage or press Command-0 to reset.",
           "If your own prepared OCR manuals are available locally, open them from Help. The original PDF manuals and addenda can be imported from your Macintosh ZIP. They remain in your personal Application Support folder."
         ],
@@ -169,6 +173,8 @@ const guides = {
         "paragraphs": [
           "Use the same arrow-key or right-button navigation, scroll-wheel zoom and rotation as in the modern game. Resolution, full screen, graphics and language are available in Preferences.",
           "Select “Toolbar at bottom” in Preferences to fix the two rows of tools across the full width of the window. Clear it to restore the movable vertical toolbar.",
+          "Clear “Railway cursor” in Preferences to use the macOS pointer.",
+          "Enable “Scroll at map edges” to pan by resting the pointer near an edge of the visible map. On Retina displays, both pointers scale with the information windows.",
           "Save your scenario from File to a personal folder outside Application Support's generated GameData cache. Use a distinct filename for each design.",
           "Open the saved map in A-Train III and check the first railway service and starting finances. Return to Construction Set to refine the layout. Use Help to search this guide, change its language and zoom the text."
         ],
@@ -249,7 +255,7 @@ const guides = {
       {
         "title": "Unternehmensfinanzen und Aktien",
         "paragraphs": [
-          "Bargeld und Firmenvermögen stehen getrennt in der Menüleiste. Das Bargeld bezahlt neue Gleise, Züge und Bauvorhaben; das Vermögen umfasst deinen Besitz. Bilanz und weitere Berichte zeigen Einnahmen, Ausgaben und Steuern.",
+          "Bei moderner Grafik und senkrechter Werkzeugleiste zeigt die schwarze Leiste unten links Datum, Uhrzeit, Firmenvermögen und Bargeld. Das Bargeld bezahlt neue Gleise, Züge und Bauvorhaben. Das Vermögen umfasst deinen Besitz. Bilanz und weitere Berichte zeigen Einnahmen, Ausgaben und Steuern.",
           "Prüfe die Betriebsergebnisse der Eisenbahn, bevor du teure Vorhaben beginnst. Nutze Bankkredite nur, wenn erwartete Einnahmen die Kosten tragen können. Halte genügend liquide Mittel bereit.",
           "Die Börse ist zu den angezeigten Geschäftszeiten geöffnet. Wähle eine Firma, prüfe Chart und Gebühr, gib eine Anzahl ein und bestätige bei ausreichendem Bargeld. Alle 24 Aktiennamen entsprechen realen Unternehmen, etwa IBM und Toyota. Die Kurse werden simuliert."
         ],
@@ -276,8 +282,12 @@ const guides = {
       {
         "title": "Anzeige, Sprache und Hilfe",
         "paragraphs": [
-          "Unter Spiel-Optionen → Voreinstellungen stellst du Fensterauflösung, Vollbild, weiche Zoom-Skalierung, Zugbewegung sowie Fenster- und Werkzeugleistengröße ein. Das native macOS-Menü folgt der Host-Sprache. Die Spielsprache kannst du unabhängig davon im Sprachmenü oder in den Voreinstellungen wählen.",
+          "Klicke bei moderner Grafik auf das Zahnrad neben dem Tempo-Plus. Bei klassischer Grafik wählst du Spiel-Optionen → Voreinstellungen.",
+          "In den Einstellungen stellst du Fensterauflösung, Vollbild, weiche Zoom-Skalierung, Zugbewegung sowie Fenster- und Werkzeugleistengröße ein. Das native macOS-Menü folgt der Host-Sprache. Die Spielsprache kannst du unabhängig davon im Sprachmenü oder in den Einstellungen wählen.",
           "Aktiviere in den Voreinstellungen „Werkzeugleiste unten“. Die Leiste sitzt dann fest am unteren Fensterrand und nutzt die ganze Breite. Schalte die Option aus, um die verschiebbare senkrechte Leiste wiederherzustellen. Datum, Uhrzeit und Bargeld stehen rechts in der unteren Leiste. Die Finanzanzeige in der Menüleiste wird ausgeblendet.",
+          "Bewege den Zeiger an den oberen Rand des Spielfensters oder drücke Tab, um das Menü einzublenden. In den Einstellungen kannst du „Menü autom. ausblenden“ ausschalten.",
+          "Schalte „Gleis-Mauszeiger“ in den Einstellungen aus, um den macOS-Zeiger zu verwenden.",
+          "Aktiviere „Am Kartenrand scrollen“ und halte den Zeiger kurz an den Rand der sichtbaren Karte. Auf Retina-Displays wachsen beide Mauszeiger mit den Infofenstern.",
           "Öffne die Hilfe, um dieses bebilderte Handbuch zu lesen und Themen zu suchen. Zoome mit Minus und Plus oder mit Befehl-Minus/Befehl-Gleichzeichen. Die Prozentanzeige beziehungsweise Befehl-0 setzt den Zoom zurück.",
           "Wenn lokal aufbereitete OCR-Handbücher vorhanden sind, kannst du sie in der Hilfe öffnen. Original-PDFs und Nachträge werden bei Bedarf aus deiner Macintosh-ZIP in Application Support übernommen."
         ],
@@ -344,6 +354,8 @@ const guides = {
         "paragraphs": [
           "Nutze die Pfeiltasten oder die rechte Maustaste zum Verschieben, das Scrollrad zum Zoomen und die Drehfunktion. Auflösung, Vollbild, Grafik und Sprache stehen in beiden Grafikmodi unter Spiel-Optionen → Voreinstellungen zur Verfügung.",
           "Aktiviere in den Voreinstellungen „Werkzeugleiste unten“. Die Leiste sitzt dann fest am unteren Fensterrand und nutzt die ganze Breite. Schalte die Option aus, um die verschiebbare senkrechte Leiste wiederherzustellen.",
+          "Schalte „Gleis-Mauszeiger“ in den Einstellungen aus, um den macOS-Zeiger zu verwenden.",
+          "Aktiviere „Am Kartenrand scrollen“ und halte den Zeiger kurz an den Rand der sichtbaren Karte. Auf Retina-Displays wachsen beide Mauszeiger mit den Infofenstern.",
           "Speichere eigene Szenarios über Datei in einem persönlichen Ordner außerhalb des erzeugten GameData-Verzeichnisses. Gib jedem Entwurf einen eigenen Namen.",
           "Öffne die gespeicherte Karte in A-Train III und prüfe erste Zugfahrten und Finanzen. Überarbeite die Karte bei Bedarf im Editor. In der Hilfe kannst du suchen, die Sprache wechseln und die Texte vergrößern."
         ],
@@ -424,7 +436,7 @@ const guides = {
       {
         "title": "Finances et actions",
         "paragraphs": [
-          "La trésorerie et les actifs de la société figurent séparément dans la barre de menu. La trésorerie finance les voies, les trains et les constructions. Le bilan et les rapports présentent recettes, dépenses et impôts.",
+          "Avec les graphismes modernes et la barre verticale, le bandeau noir en bas à gauche affiche la date, l’heure, les actifs et les liquidités. La trésorerie finance les voies, les trains et les constructions. Le bilan et les rapports présentent recettes, dépenses et impôts.",
           "Vérifiez les résultats ferroviaires avant les investissements importants. N’empruntez à la banque que si les revenus attendus permettent de couvrir les coûts. Gardez suffisamment de liquidités.",
           "La bourse est disponible aux heures indiquées. Choisissez une société, examinez le graphique et les frais, saisissez la quantité et confirmez si vos fonds suffisent. Les 24 sociétés portent des noms réels, dont IBM et Toyota. Les cours restent simulés."
         ],
@@ -451,8 +463,12 @@ const guides = {
       {
         "title": "Affichage, langue et aide",
         "paragraphs": [
+          "En mode moderne, ouvrez les préférences avec la roue dentée à côté du bouton + de vitesse. En mode classique, utilisez le menu Options.",
           "Dans les préférences, réglez la résolution de fenêtre, le plein écran, le zoom lissé, les animations ferroviaires et la taille des outils. Le menu macOS suit la langue du système, tandis que celle du jeu se règle indépendamment.",
           "Dans les préférences, cochez « Barre en bas » pour fixer les outils sur toute la largeur du bord inférieur. Décochez cette option pour retrouver la barre verticale mobile. La date, l’heure et les liquidités apparaissent à droite de cette barre. Les montants disparaissent de la barre des menus.",
+          "Placez le pointeur en haut de la fenêtre de jeu ou appuyez sur Tab pour afficher le menu. Décochez « Masquer le menu auto. » dans les préférences pour le garder visible.",
+          "Décochez « Curseur ferroviaire » dans les préférences pour utiliser le pointeur de macOS.",
+          "Activez « Défilement aux bords » et laissez le pointeur au bord de la carte visible pour la déplacer. Sur écran Retina, les deux pointeurs suivent la taille des fenêtres.",
           "Ouvrez l’aide pour lire ce guide illustré, rechercher un sujet et changer sa langue. Agrandissez avec les boutons moins et plus ou Commande-moins/Commande-égal. La touche Commande-0 rétablit la taille initiale.",
           "Les manuels OCR que vous avez préparés localement sont accessibles dans Aide. Le ZIP Macintosh peut fournir les manuels PDF et suppléments, conservés dans votre dossier Application Support personnel."
         ],
@@ -519,6 +535,8 @@ const guides = {
         "paragraphs": [
           "Utilisez les flèches, le glisser droit, la molette et la rotation comme dans le jeu moderne. La résolution, le plein écran, les graphismes et la langue figurent dans les préférences.",
           "Dans les préférences, cochez « Barre en bas » pour fixer les outils sur toute la largeur du bord inférieur. Décochez cette option pour retrouver la barre verticale mobile.",
+          "Décochez « Curseur ferroviaire » dans les préférences pour utiliser le pointeur de macOS.",
+          "Activez « Défilement aux bords » et laissez le pointeur au bord de la carte visible pour la déplacer. Sur écran Retina, les deux pointeurs suivent la taille des fenêtres.",
           "Enregistrez votre scénario depuis Fichier dans un dossier personnel situé hors du cache GameData. Choisissez un nom différent pour chaque version.",
           "Ouvrez la carte dans A-Train III et vérifiez le premier service ferroviaire et les finances initiales. Revenez dans l’éditeur pour affiner le plan. Recherchez des sujets et agrandissez le texte dans l’aide."
         ],
@@ -599,7 +617,7 @@ const guides = {
       {
         "title": "Finanzas y acciones",
         "paragraphs": [
-          "El patrimonio y el efectivo se muestran por separado en la barra superior. El efectivo paga las vías, los trenes y las construcciones; el patrimonio incluye tus bienes. Los informes indican ingresos, gastos e impuestos.",
+          "Con gráficos modernos y la barra vertical, la franja negra inferior izquierda muestra fecha, hora, patrimonio y efectivo. El efectivo paga las vías, los trenes y las construcciones. El patrimonio incluye tus bienes. Los informes indican ingresos, gastos e impuestos.",
           "Revisa los resultados del ferrocarril antes de invertir en proyectos costosos. Usa préstamos bancarios solo si los ingresos previstos permiten cubrir su coste. Mantén una reserva de efectivo.",
           "La bolsa abre en el horario indicado. Selecciona una empresa, revisa el gráfico y la comisión, introduce la cantidad y confirma si dispones de fondos. Las 24 empresas tienen nombres reales, incluidos IBM y Toyota. Los precios son simulados."
         ],
@@ -626,8 +644,12 @@ const guides = {
       {
         "title": "Pantalla, idiomas y ayuda",
         "paragraphs": [
+          "En modo moderno, abre Preferencias con el engranaje junto al botón + de velocidad. En modo clásico, usa el menú Opciones.",
           "En Preferencias puedes cambiar la resolución, pantalla completa, suavizado del zoom, movimiento de trenes y tamaño de los paneles. El menú de macOS sigue el idioma del sistema. El idioma del juego se selecciona de forma independiente.",
           "Activa «Barra inferior» en Preferencias para fijar las herramientas a lo ancho del borde inferior. Desactívala para recuperar la barra vertical móvil. La fecha, la hora y el efectivo aparecen a la derecha de la barra inferior. Los importes se ocultan en la barra de menús.",
+          "Acerca el puntero al borde superior de la ventana del juego o pulsa Tab para mostrar el menú. Desmarca «Ocultar menú autom.» en las preferencias para mantenerlo visible.",
+          "Desmarca «Cursor ferroviario» en las preferencias para usar el puntero de macOS.",
+          "Activa «Desplazar en los bordes» y mantén el puntero junto al borde visible del mapa para moverlo. En pantallas Retina ambos punteros se ajustan al tamaño de las ventanas.",
           "Abre Ayuda para leer esta guía ilustrada, buscar temas y elegir su idioma. Amplía con menos y más o con Comando-menos/Comando-igual. Pulsa el porcentaje o Comando-0 para restaurar el tamaño.",
           "Si dispones de manuales OCR preparados localmente, puedes abrirlos desde Ayuda. Los PDF y suplementos originales se importan de tu ZIP Macintosh y se conservan en tu carpeta Application Support."
         ],
@@ -694,6 +716,8 @@ const guides = {
         "paragraphs": [
           "Usa las flechas, el arrastre derecho, el zoom con la rueda y la rotación como en el juego moderno. La resolución, pantalla completa, gráficos y lengua están en Preferencias.",
           "Activa «Barra inferior» en Preferencias para fijar las herramientas a lo ancho del borde inferior. Desactívala para recuperar la barra vertical móvil.",
+          "Desmarca «Cursor ferroviario» en las preferencias para usar el puntero de macOS.",
+          "Activa «Desplazar en los bordes» y mantén el puntero junto al borde visible del mapa para moverlo. En pantallas Retina ambos punteros se ajustan al tamaño de las ventanas.",
           "Guarda el escenario desde Archivo en una carpeta personal fuera de GameData. Emplea un nombre distinto para cada diseño.",
           "Abre el mapa guardado en A-Train III. Comprueba el primer servicio y las finanzas iniciales. Vuelve al editor para retocar la región. Ayuda permite buscar, cambiar de lengua y ampliar el texto."
         ],
@@ -774,7 +798,7 @@ const guides = {
       {
         "title": "会社の資金と株式",
         "paragraphs": [
-          "上部のメニューには企業資産と現金が別々に表示されます。現金は列車や線路、建設に使われます。貸借対照表などの報告で収入、支出、税金を確認できます。",
+          "モダン表示でツールバーが縦の場合、左下の黒いバーに日付、時刻、総資産、現金が表示されます。現金は列車や線路、建設に使われます。貸借対照表などの報告で収入、支出、税金を確認できます。",
           "大きな投資の前に鉄道の経営状況を確認します。銀行の借入は、返済を支える収入を見込める場合に検討します。購入のための現金を確保しましょう。",
           "証券市場は表示された営業時間内に利用できます。企業を選び、価格推移と手数料を確認し、数量を入力して資金が十分な場合に確定します。24社の名前は IBM やトヨタなど実在の企業名ですが、株価はゲーム内のものです。"
         ],
@@ -801,8 +825,12 @@ const guides = {
       {
         "title": "表示・言語・ヘルプ",
         "paragraphs": [
+          "モダン表示では速度の＋ボタンの横にある歯車から設定を開きます。クラシック表示ではオプションメニューを使います。",
           "どちらのグラフィックモードでも、環境設定で画面解像度、フルスクリーン、ズーム補間、列車の滑らかな動き、パネルの大きさを選択できます。macOS のメニューはシステム言語に従い、ゲームの言語は独立して選べます。",
           "環境設定で「ツールバーを下に表示」を選ぶと、ツールバーがウインドウ下端に横幅いっぱいに固定されます。チェックを外すと、移動できる縦型のツールバーに戻ります。日付、時刻、現金は下部のツールバーの右側に表示され、メニューバーの金額表示は消えます。",
+          "ゲーム画面の上端にポインタを移動するか、Tabキーを押すとメニューが表示されます。常に表示するには、設定で「メニューを自動的に隠す」をオフにします。",
+          "設定で「線路カーソル」をオフにすると、macOSのポインタに戻ります。",
+          "「画面端でスクロール」をオンにして、地図の端にポインタを置くと地図が移動します。Retina画面では両方のポインタが情報ウインドウに合わせて拡大します。",
           "ヘルプからこの図入りガイドを開き、検索や言語の切替を行えます。マイナスとプラスで拡大縮小し、Command とマイナス・イコールも利用できます。Command-0 で元の大きさに戻ります。",
           "ローカルに準備済みの OCR マニュアルがある場合はヘルプから開けます。元の PDF と補足資料は自分の Macintosh ZIP から取り込み、個人の Application Support に保存できます。"
         ],
@@ -869,6 +897,8 @@ const guides = {
         "paragraphs": [
           "矢印キー、右ドラッグ、ホイールズーム、回転でマップを操作します。どちらのグラフィックモードでも、環境設定から解像度、全画面、グラフィック、言語を選べます。",
           "環境設定で「ツールバーを下に表示」を選ぶと、ツールバーがウインドウ下端に横幅いっぱいに固定されます。チェックを外すと、移動できる縦型のツールバーに戻ります。",
+          "設定で「線路カーソル」をオフにすると、macOSのポインタに戻ります。",
+          "「画面端でスクロール」をオンにして、地図の端にポインタを置くと地図が移動します。Retina画面では両方のポインタが情報ウインドウに合わせて拡大します。",
           "ファイルメニューから個人用フォルダにシナリオを保存します。生成された GameData とは別の場所を選び、設計ごとに異なる名前を付けます。",
           "保存したマップを A-Train III で開き、最初の運行と資金を確認します。必要に応じてエディタへ戻ります。ヘルプでは検索、言語切替、テキストのズームが利用できます。"
         ],
@@ -949,7 +979,7 @@ const guides = {
       {
         "title": "公司财务与股票",
         "paragraphs": [
-          "菜单栏分别显示公司资产和可用现金。现金用于购买轨道、列车和建筑；资产包含持有的财产。通过资产负债表和其他报告了解收入、支出与税费。",
+          "使用现代画面和竖向工具栏时，左下角的黑色状态栏会显示日期、时间、公司资产和现金。现金用于购买轨道、列车和建筑。资产包含持有的财产。通过资产负债表和其他报告了解收入、支出与税费。",
           "开始昂贵项目之前检查铁路经营状况。仅在预期收入足以负担成本时考虑银行贷款。为交易与建设保留足够流动资金。",
           "股市按照显示的营业时间开放。选择企业，查看价格图表与手续费，输入数量并在资金充足时确认。24个股票名称均使用真实企业名称，包括 IBM 和丰田。价格由游戏模拟。"
         ],
@@ -976,8 +1006,12 @@ const guides = {
       {
         "title": "显示、语言与帮助",
         "paragraphs": [
+          "在现代模式下，点击速度加号旁的齿轮打开设置。在经典模式下，使用选项菜单。",
           "两种画面模式均可在偏好设置中选择窗口分辨率、全屏、平滑缩放、列车平滑运动、面板和工具栏大小。macOS 原生菜单使用系统语言；游戏语言可在语言菜单或游戏内偏好设置独立选择。",
           "在偏好设置中勾选“底部工具栏”，工具栏就会固定在窗口底部并占满整个宽度。取消勾选即可恢复可移动的竖向工具栏。日期、时间和现金显示在底部工具栏右侧，菜单栏中的金额随之隐藏。",
+          "将指针移到游戏窗口上边缘或按 Tab 键即可显示菜单。在设置中取消勾选“自动隐藏菜单”可让菜单保持可见。",
+          "在设置中取消勾选“铁轨光标”即可使用 macOS 指针。",
+          "启用“边缘滚动”后，将指针停在可见地图边缘即可移动地图。在视网膜显示屏上，两种指针都会随信息窗口缩放。",
           "通过帮助菜单阅读本图文指南、搜索主题并切换语言。使用减号和加号或 Command-减号、Command-等号缩放。点击百分比或按 Command-0 可恢复原始大小。",
           "如果你在本地存有已整理的 OCR 手册，可以从帮助菜单打开。原版 PDF 手册与补充资料可从自己的 Macintosh ZIP 导入个人 Application Support 文件夹。"
         ],
@@ -1044,6 +1078,8 @@ const guides = {
         "paragraphs": [
           "与现代游戏一样，可使用方向键、右键拖动、滚轮缩放和地图旋转。两种画面模式均可在偏好设置中可调整分辨率、全屏、画面与语言。",
           "在偏好设置中勾选“底部工具栏”，工具栏就会固定在窗口底部并占满整个宽度。取消勾选即可恢复可移动的竖向工具栏。",
+          "在设置中取消勾选“铁轨光标”即可使用 macOS 指针。",
+          "启用“边缘滚动”后，将指针停在可见地图边缘即可移动地图。在视网膜显示屏上，两种指针都会随信息窗口缩放。",
           "通过文件菜单将自定义剧本保存到 GameData 缓存以外的个人目录，为不同设计使用不同文件名。",
           "在 A-Train III 中打开保存的地图，检查最初的铁路运营和资金情况，然后按需返回编辑器。在帮助中可以搜索主题、切换语言和缩放文字。"
         ],
@@ -1124,7 +1160,7 @@ const guides = {
       {
         "title": "Financiën en aandelen",
         "paragraphs": [
-          "Het bedrijfsvermogen en beschikbare geld staan afzonderlijk in de menubalk. Geld financiert nieuwe sporen, treinen en gebouwen. De balans en overige rapporten tonen inkomsten, uitgaven en belastingen.",
+          "Met moderne beelden en de verticale werkbalk toont de zwarte balk linksonder de datum, tijd, het bedrijfsvermogen en het kasgeld. Geld financiert nieuwe sporen, treinen en gebouwen. De balans en overige rapporten tonen inkomsten, uitgaven en belastingen.",
           "Controleer de financiële resultaten van je spoorbedrijf voordat je dure projecten start. Sluit alleen leningen af als de verwachte inkomsten de kosten kunnen dragen. Houd liquide middelen beschikbaar.",
           "De aandelenmarkt is tijdens de aangegeven openingstijden toegankelijk. Kies een bedrijf, bekijk de koersgrafiek en kosten, voer een aantal in en bevestig als je genoeg geld hebt. Alle 24 ondernemingen dragen echte namen zoals IBM en Toyota. Koersen zijn gesimuleerd."
         ],
@@ -1151,8 +1187,12 @@ const guides = {
       {
         "title": "Scherm, taal en hulp",
         "paragraphs": [
+          "Klik in de moderne weergave op het tandwiel naast de plus voor de snelheid. Open in de klassieke weergave de voorkeuren via het menu Opties.",
           "Kies in Voorkeuren een resolutie, schermvullende modus, vloeiende zoom, treinbeweging en grootte van panelen of werkbalk. Het macOS-menu volgt de systeemtaal; de speltaal is onafhankelijk instelbaar.",
           "Kies in Voorkeuren ‘Werkbalk onderaan’ om de werkbalk over de volle breedte onderaan vast te zetten. Schakel dit uit om de verplaatsbare verticale werkbalk terug te krijgen. Datum, tijd en kasgeld staan rechts op de onderste werkbalk. De bedragen in de menubalk verdwijnen.",
+          "Beweeg de aanwijzer naar de bovenrand van het spelvenster of druk op Tab om het menu te tonen. Schakel ‘Menu autom. verbergen’ uit in de voorkeuren om het zichtbaar te houden.",
+          "Schakel ‘Spoorwegcursor’ uit in de voorkeuren voor de macOS-aanwijzer.",
+          "Schakel ‘Scrollen aan de rand’ in en houd de aanwijzer bij de rand van de zichtbare kaart om deze te verplaatsen. Op Retina-schermen schalen beide aanwijzers mee met de informatievensters.",
           "Open Help om deze geïllustreerde handleiding te lezen, te zoeken en van taal te wisselen. Vergroot of verklein met de knoppen of Command-min en Command-gelijk. Command-0 herstelt de oorspronkelijke grootte.",
           "Lokaal voorbereide OCR-handleidingen kun je in Help openen. Originele PDF-handleidingen en supplementen kunnen uit je Macintosh-ZIP worden geïmporteerd en blijven in je eigen Application Support-map."
         ],
@@ -1219,6 +1259,8 @@ const guides = {
         "paragraphs": [
           "Gebruik dezelfde pijltoetsen, rechtermuisknop, scrollzoom en rotatie als in het moderne spel. Resolutie, schermvullende modus, weergave en taal staan onder Voorkeuren.",
           "Kies in Voorkeuren ‘Werkbalk onderaan’ om de werkbalk over de volle breedte onderaan vast te zetten. Schakel dit uit om de verplaatsbare verticale werkbalk terug te krijgen.",
+          "Schakel ‘Spoorwegcursor’ uit in de voorkeuren voor de macOS-aanwijzer.",
+          "Schakel ‘Scrollen aan de rand’ in en houd de aanwijzer bij de rand van de zichtbare kaart om deze te verplaatsen. Op Retina-schermen schalen beide aanwijzers mee met de informatievensters.",
           "Sla je scenario via Bestand in een persoonlijke map buiten de gegenereerde GameData-map op. Geef ieder ontwerp een eigen bestandsnaam.",
           "Open de kaart in A-Train III en controleer de eerste treinritten en beginsituatie van de financiën. Keer naar Construction Set terug om de kaart te verbeteren. In Help kun je zoeken, van taal wisselen en tekst vergroten."
         ],
@@ -1299,7 +1341,7 @@ const guides = {
       {
         "title": "Οικονομικά και μετοχές",
         "paragraphs": [
-          "Τα μετρητά και τα περιουσιακά στοιχεία της εταιρείας εμφανίζονται χωριστά στη γραμμή μενού. Τα μετρητά χρηματοδοτούν νέες γραμμές, τρένα και κατασκευές. Ο ισολογισμός και οι αναφορές δείχνουν έσοδα, έξοδα και φόρους.",
+          "Με σύγχρονα γραφικά και κατακόρυφη γραμμή εργαλείων, η μαύρη λωρίδα κάτω αριστερά δείχνει ημερομηνία, ώρα, περιουσία και μετρητά. Τα μετρητά χρηματοδοτούν νέες γραμμές, τρένα και κατασκευές. Ο ισολογισμός και οι αναφορές δείχνουν έσοδα, έξοδα και φόρους.",
           "Έλεγξε τα οικονομικά του σιδηροδρόμου πριν από δαπανηρά έργα. Χρησιμοποίησε τραπεζικά δάνεια μόνο όταν τα αναμενόμενα έσοδα μπορούν να καλύψουν το κόστος. Διατήρησε διαθέσιμα μετρητά.",
           "Το χρηματιστήριο λειτουργεί τις αναγραφόμενες ώρες. Επίλεξε εταιρεία, εξέτασε το διάγραμμα και την προμήθεια, πληκτρολόγησε ποσότητα και επιβεβαίωσε αν επαρκούν τα χρήματα. Και οι 24 εταιρείες έχουν πραγματικά ονόματα, όπως IBM και Toyota. Οι τιμές προσομοιώνονται."
         ],
@@ -1326,8 +1368,12 @@ const guides = {
       {
         "title": "Προβολή, γλώσσα και βοήθεια",
         "paragraphs": [
+          "Στη σύγχρονη προβολή άνοιξε τις προτιμήσεις με το γρανάζι δίπλα στο + της ταχύτητας. Στην κλασική προβολή χρησιμοποίησε το μενού επιλογών.",
           "Στις προτιμήσεις ρύθμισε την ανάλυση παραθύρου, την πλήρη οθόνη, την ομαλή μεγέθυνση, την κίνηση τρένων και το μέγεθος των πάνελ. Τα εγγενή μενού macOS ακολουθούν τη γλώσσα του συστήματος· η γλώσσα του παιχνιδιού επιλέγεται χωριστά.",
           "Επίλεξε «Γραμμή εργαλείων κάτω» στις προτιμήσεις για να στερεώσεις τη γραμμή σε όλο το πλάτος της κάτω πλευράς του παραθύρου. Απενεργοποίησε την επιλογή για να επαναφέρεις την κινητή κατακόρυφη γραμμή. Η ημερομηνία, η ώρα και τα μετρητά εμφανίζονται δεξιά στην κάτω γραμμή. Τα ποσά στη γραμμή μενού κρύβονται.",
+          "Μετακινήστε τον δείκτη στο πάνω άκρο του παραθύρου του παιχνιδιού ή πατήστε Tab για να εμφανιστεί το μενού. Απενεργοποιήστε την «Αυτόματη απόκρυψη μενού» στις προτιμήσεις για να παραμείνει ορατό.",
+          "Απενεργοποιήστε την επιλογή «Δείκτης με ράγες» στις προτιμήσεις για να χρησιμοποιήσετε τον δείκτη του macOS.",
+          "Ενεργοποίησε την «Κύλιση στα άκρα» και κράτησε τον δείκτη κοντά στην άκρη του χάρτη για να τον μετακινήσεις. Στις οθόνες Retina και οι δύο δείκτες μεγεθύνονται μαζί με τα παράθυρα πληροφοριών.",
           "Άνοιξε τη Βοήθεια για να διαβάσεις τον εικονογραφημένο οδηγό, να αναζητήσεις θέματα και να αλλάξεις γλώσσα. Ρύθμισε το ζουμ με μείον και συν ή Command-μείον/Command-ίσον. Command-0 επαναφέρει το μέγεθος.",
           "Αν υπάρχουν τοπικά επεξεργασμένα εγχειρίδια OCR, άνοιξέ τα από τη Βοήθεια. Τα αρχικά PDF και συμπληρώματα μπορούν να εισαχθούν από το δικό σου Macintosh ZIP και παραμένουν στο προσωπικό Application Support."
         ],
@@ -1394,6 +1440,8 @@ const guides = {
         "paragraphs": [
           "Χρησιμοποίησε τα βέλη, το σύρσιμο με το δεξί κουμπί, τη ροδέλα και την περιστροφή όπως στο σύγχρονο παιχνίδι. Ανάλυση, πλήρης οθόνη, γραφικά και γλώσσα ρυθμίζονται από τις προτιμήσεις.",
           "Επίλεξε «Γραμμή εργαλείων κάτω» στις προτιμήσεις για να στερεώσεις τη γραμμή σε όλο το πλάτος της κάτω πλευράς του παραθύρου. Απενεργοποίησε την επιλογή για να επαναφέρεις την κινητή κατακόρυφη γραμμή.",
+          "Απενεργοποιήστε την επιλογή «Δείκτης με ράγες» στις προτιμήσεις για να χρησιμοποιήσετε τον δείκτη του macOS.",
+          "Ενεργοποίησε την «Κύλιση στα άκρα» και κράτησε τον δείκτη κοντά στην άκρη του χάρτη για να τον μετακινήσεις. Στις οθόνες Retina και οι δύο δείκτες μεγεθύνονται μαζί με τα παράθυρα πληροφοριών.",
           "Αποθήκευσε το σενάριο από το Αρχείο σε προσωπικό φάκελο έξω από το δημιουργημένο GameData. Χρησιμοποίησε χωριστά ονόματα για κάθε σχέδιο.",
           "Άνοιξε τον αποθηκευμένο χάρτη στο A-Train III και έλεγξε τις πρώτες διαδρομές και τα αρχικά οικονομικά. Επίστρεψε στον επεξεργαστή για βελτιώσεις. Στη Βοήθεια μπορείς να αναζητήσεις θέματα, να αλλάξεις γλώσσα και να μεγεθύνεις το κείμενο."
         ],
@@ -1474,7 +1522,7 @@ const guides = {
       {
         "title": "Finanze e azioni",
         "paragraphs": [
-          "Il patrimonio aziendale e il denaro disponibile appaiono separatamente nella barra del menu. Il contante paga binari, treni e costruzioni; il patrimonio comprende i tuoi beni. Il bilancio e gli altri rapporti indicano entrate, uscite e imposte.",
+          "Con la grafica moderna e la barra verticale, la fascia nera in basso a sinistra mostra data, ora, patrimonio e contanti. Il contante paga binari, treni e costruzioni. Il patrimonio comprende i tuoi beni. Il bilancio e gli altri rapporti indicano entrate, uscite e imposte.",
           "Esamina i risultati della ferrovia prima di impegnarti in progetti costosi. Usa i prestiti bancari solo se i ricavi previsti possono sostenerne il costo. Conserva liquidità per gli acquisti.",
           "La borsa è aperta negli orari indicati. Scegli un'azienda, esamina il grafico e la commissione, inserisci la quantità e conferma se disponi di fondi sufficienti. Tutte le 24 società portano nomi reali, ad esempio IBM e Toyota. I prezzi sono simulati."
         ],
@@ -1501,8 +1549,12 @@ const guides = {
       {
         "title": "Schermo, lingua e aiuto",
         "paragraphs": [
+          "Con la grafica moderna, apri le preferenze con l’ingranaggio accanto al pulsante + della velocità. Con la grafica classica, usa il menu Opzioni.",
           "Nelle preferenze imposta la risoluzione, schermo intero, zoom fluido, movimento dei treni e dimensioni dei pannelli o della barra. I menu macOS seguono la lingua del sistema e quella del gioco è selezionabile separatamente.",
           "Attiva «Barra in basso» nelle preferenze per fissare la barra degli strumenti lungo tutto il bordo inferiore. Disattiva l’opzione per ripristinare la barra verticale mobile. La data, l’ora e i contanti compaiono a destra nella barra inferiore. Gli importi nella barra dei menu vengono nascosti.",
+          "Sposta il puntatore sul bordo superiore della finestra di gioco o premi Tab per mostrare il menu. Disattiva «Nascondi menu autom.» nelle preferenze per tenerlo visibile.",
+          "Disattiva «Cursore ferroviario» nelle preferenze per usare il puntatore di macOS.",
+          "Attiva «Scorri ai bordi» e lascia il puntatore sul bordo visibile della mappa per spostarla. Sui display Retina entrambi i puntatori seguono le dimensioni delle finestre informative.",
           "Apri Aiuto per leggere questa guida illustrata, cercare argomenti e cambiare lingua. Usa meno e più o Comando-meno/Comando-uguale per ingrandire o ridurre. Comando-0 ripristina le dimensioni originali.",
           "Se disponi dei manuali OCR preparati localmente, puoi aprirli da Aiuto. I PDF originali e i supplementi si importano dal tuo ZIP Macintosh e restano nella tua cartella Application Support."
         ],
@@ -1569,6 +1621,8 @@ const guides = {
         "paragraphs": [
           "Usa tasti freccia, trascinamento destro, zoom con la rotella e rotazione come nel gioco moderno. La risoluzione, schermo intero, grafica e lingua si trovano nelle preferenze.",
           "Attiva «Barra in basso» nelle preferenze per fissare la barra degli strumenti lungo tutto il bordo inferiore. Disattiva l’opzione per ripristinare la barra verticale mobile.",
+          "Disattiva «Cursore ferroviario» nelle preferenze per usare il puntatore di macOS.",
+          "Attiva «Scorri ai bordi» e lascia il puntatore sul bordo visibile della mappa per spostarla. Sui display Retina entrambi i puntatori seguono le dimensioni delle finestre informative.",
           "Salva lo scenario da File in una cartella personale fuori dalla cache GameData generata. Usa un nome diverso per ogni progetto.",
           "Apri la mappa salvata in A-Train III e controlla i primi servizi e le finanze iniziali. Torna a Construction Set per perfezionare il disegno. In Aiuto puoi cercare, cambiare lingua e ingrandire il testo."
         ],

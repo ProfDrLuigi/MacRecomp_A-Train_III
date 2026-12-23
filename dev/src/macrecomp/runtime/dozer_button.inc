@@ -4,8 +4,16 @@ static void site_part(SDL_Rect b,int x,int y,int w,int h,int r,unsigned top,unsi
     SDL_Rect part=project_art((SDL_Rect){0,0,250,124},b,(Rect){y,x,y+h,x+w});
     bevel(part,r*b.w/250,top,bottom);
 }
+// Both glyphs are centred in a 250 x 124 canvas with blank side margins.
+static SDL_Rect site_glyph(SDL_Rect box){
+    if(!toolbar_bottom)return box;
+    double scale=fmin(box.w/214.,box.h/124.);
+    int w=(int)lround(250*scale),h=(int)lround(124*scale);
+    return (SDL_Rect){box.x+(box.w-w)/2,box.y+(box.h-h)/2,w,h};
+}
 static void draw_dozer(SDL_Rect b){
     well(b,dozer_active?PRIMARY:PAPER);
+    b=site_glyph(b);
     unsigned ink=0xff112335,yellow=0xffffd539,orange=0xffed8106;
     site_part(b,58,10,64,57,6,ink,ink);
     site_part(b,65,19,50,37,4,0xff85eaff,0xff1a5489);
@@ -43,6 +51,7 @@ static void site_polygon(SDL_Rect b,uint32_t color,const int points[][2],int n){
 }
 static void draw_properties_button(SDL_Rect b){
     well(b,show_properties?PRIMARY:PAPER);
+    b=site_glyph(b);
     const uint32_t ink=0xff112335;
     // Lawn, chimney, shaded facade, blue windows and tiled roof.
     site_part(b,46,89,145,17,8,ink,ink);

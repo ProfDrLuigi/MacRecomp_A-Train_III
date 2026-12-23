@@ -1,4 +1,4 @@
-# Validation for wrapper 1.0.2
+# Validation for wrapper 1.0.3
 
 ## Release layout
 
@@ -7,7 +7,7 @@ From the repository root, verify the local archive before extracting it.
 ```sh
 (cd release && shasum -a 256 -c SHA256SUMS)
 export MTL_HUD_ENABLED=1
-python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.2.zip "$HOME/Downloads/a-train.zip"
+python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.3.zip "$HOME/Downloads/a-train.zip"
 ```
 
 The [release test](tests/release.py) checks the ZIP member list and CRCs, extracts the app into a temporary directory, verifies its code signature, macOS 11.0 deployment target in both slices of all four Universal 2 binaries, and checks dependency paths and modern asset checksums. It compares bundle files with original archive members and reconstructed resources. It also checks the two executables for whole embedded disk or cache payloads of at least 64 bytes.
@@ -26,7 +26,7 @@ The importer tests cover the following cases.
 
 ## Runtime
 
-The [integration runner](tests/integration.py) uses hidden windows, Metal, isolated preferences and a dummy audio device. See [build commands](BUILD.md#verify-the-result) for invocation. A successful run clears its temporary files. If the run fails, its first line gives the private diagnostics directory. It contains original data and must stay local.
+The [integration runner](tests/integration.py) uses hidden windows, Metal, isolated preferences and a dummy audio device. See [build commands](BUILD.md#verify-the-result) for invocation. Run one suite at a time per app path. Starting the editor can pause a concurrent game using the same bundle. A successful run clears its temporary files. If the run fails, its first line gives the private diagnostics directory. It contains original data and must stay local.
 
 - Start the editor from the game menu, check for a single child process and verify the game remains paused.
 - Confirm the plain A-Train III title, the modern blank landscape and all six original editor examples.
@@ -35,8 +35,11 @@ The [integration runner](tests/integration.py) uses hidden windows, Metal, isola
 - Paint water, verify the saved tile values, capture audio data and reopen the saved map in the editor and game.
 - Confirm the Island brush converts water into land with the panel scaled to 140%.
 - Switch graphics, change resolution and check independent settings. Select Japanese, Simplified Chinese, Dutch, Greek and Italian during startup in both applications and check the File menu text.
-- Open Preferences through the German Options menu in both programs and both graphics modes. Apply and cancel changes to the resolution, toolbar scale and position, language, lot boundaries and graphics. Verify the Apple menu and the absence of Edit and View.
-- With the bottom toolbar enabled, check the saved floating position after an attempted drag, click tools in the game and editor, and check that the menu bar hides the balances. Confirm that the vertical layout shows them again.
+- Open Preferences with the gear on each modern game toolbar and through Options in the classic game and the editor. Apply and cancel changes to the resolution, toolbar scale and position, language, cursor, edge scrolling, menu visibility, lot boundaries and graphics. Verify the Apple menu and the absence of Edit and View.
+- With the bottom toolbar at 150%, check the saved floating position after an attempted drag and click tools in the game and editor. Check cursor scaling on a large display with both the railway cursor and the macOS arrow.
+- Reveal the game menu with the pointer and Tab. Check that the modern vertical layout keeps the date, time, assets and cash together at the bottom and omits the top balances. Confirm that the classic vertical layout retains its balances.
+- Check all four scroll directions and ensure the map stays still when scrolling is off, over controls or in a modal dialog.
+- Compare a three-year loan due date and the clock with the simulation calendar.
 - Cycle through all five zoom levels at the map edge with the mouse wheel and the toolbar in modern mode. Check tile coverage at each level and exercise the classic zoom and speed buttons.
 - Check actual window resizing during pause and when choosing a resolution in Preferences.
 - Run `tests/native_menus.py` to verify native menus in all nine host languages, independently of the game language.

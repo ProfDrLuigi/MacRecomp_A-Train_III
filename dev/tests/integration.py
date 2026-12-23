@@ -38,8 +38,11 @@ def run(app,name,seconds,**actions):
     if app==editor:
         settings['MR_DISPLAY_PREFS_PATH']=str(out/'editor-display.plist')
     if app==game:
-        settings.update(MR_RESOLUTION='1920x1080',MR_BUTTONCLICK='960,540,100',
-                        MR_MODALCLICK='990,505,50;939,625,150')
+        # These waits count render passes, not milliseconds. Under Rosetta
+        # the two startup dialogs alone can take longer than the test limit.
+        settings.update(MR_RESOLUTION='1920x1080',
+                        MR_BUTTONCLICK='960,540,16' if intel_test else '960,540,100',
+                        MR_MODALCLICK='990,505,8;939,625,24' if intel_test else '990,505,50;939,625,150')
     settings.update(MR_PREFS_PATH=str(out/(app.name+'.prefs')), MR_TEST_QUIT_AFTER=str(seconds),
                     MR_RENDER_SHOT=str(out/(name+'.ppm')),**actions)
     log=out/(name+'.log')
@@ -72,35 +75,50 @@ def check_launch():
     print('Game menu, automatic pause, real paused window resize and editor launch OK',flush=True)
 
 def check_preferences(modern):
-    # Use the visible Options menu and real modal click targets at 140%.
+    # Use the gear or the Options menu and real modal click targets at 140%.
     # The editor has no music control and uses different row positions.
     for app,item,language_y,tools_y,filename in (
-        (editor,4,528,721,'editor-display.plist'),
-        (game,2,573,728,'display.plist'),
+        (editor,4,509,769,'editor-display.plist'),
+        (game,2,555,779,'display.plist'),
     ):
         path=out/filename
         for button,action in ((1380,'discard'),(552,'apply')):
             initial=dict(Width=1920,Height=1080,PanelScale=140,ToolbarScale=100,
-                         Zoom=2,Language=1,ModernHouses=modern,LotBoundaries=False)
+                         Zoom=2,Language=1,ModernHouses=modern,LotBoundaries=False,
+                         ToolbarBottom=bool(app==game and modern and action=='discard'))
             path.write_bytes(plistlib.dumps(initial))
             name=f'{app.name}-{action}-{int(modern)}'
             # Change resolution, language, toolbar size and position, lot lines and graphics.
             graphic=1060 if modern else 1350
-            log=run(app,name,12 if intel_test else 7,MR_LANGUAGE='de',MR_MODERN_HOUSES=str(int(modern)),
-                    MRCLICK='106,10,8' if intel_test else '106,10,26',MR_MENU_PICK=f'112,{10+19*item}',MR_MENU_RENDER_TRACE='1',
-                    MR_TEST_TRACK_CURSOR=f'!1214,{429 if app==editor else 495},410;!1460,{language_y},300;!1460,{tools_y},300;'
-                                         f'!522,670,300;!522,730,300;!{graphic},335,300;!{button},805,350')
+            # Property lines, dock, cursor, scrolling, then auto-hide (game only).
+            controls=(596,664,731,801) if app==editor else (584,640,695,751,807)
+            gear=app==game and modern
+            launch=dict(MR_TEST_TOOLS='ULG') if gear else dict(
+                MRCLICK='106,10,8' if intel_test else '106,10,26',MR_MENU_PICK=f'112,{10+19*item}')
+            toggles=''.join(f'!522,{y},300;' for y in controls)
+            log=run(app,name,12 if intel_test else 10,MR_LANGUAGE='de',MR_MODERN_HOUSES=str(int(modern)),
+                    **launch,MR_MENU_RENDER_TRACE='1',
+                    MR_TEST_TRACK_CURSOR=f'!1214,{379 if app==editor else 445},410;!1460,{language_y},300;!1460,{tools_y},300;'
+                                         f'{toggles}!{graphic},268,300;!{button},873,350')
             assert f'[menu] result 131/{item}' in log, log[-1200:]
             bar=[line for line in log.splitlines() if '[native-menu] bar' in line]
             assert bar and all(s not in line for s in ('Bearbeiten','Ansicht','text=*') for line in bar)
             assert b'bar text=\xf0 ' in (out/(name+'.log')).read_bytes()
+            if gear:
+                assert '[test-tools] G at' in log and 'Spiel-Optionen' not in log.split('[menu] result 131/2')[0]
             assert '[preferences] '+action in log, log[-1200:]
             display=plistlib.loads(path.read_bytes())
             applied=action=='apply'
             assert display['Language']==(2 if applied else 1), display
             assert display['ToolbarScale']==(105 if applied else 100), display
             assert display['LotBoundaries']==applied, display
-            assert display.get('ToolbarBottom',False)==applied, display
+            assert display.get('RailCursor',True)==(not applied),display
+            if applied:
+                assert '[cursor] railway' in log and '[cursor] system' in log
+            if app==game:
+                assert display.get('AutoHideMenu',True)==(not applied),display
+            assert display.get('ToolbarBottom',False)==(initial['ToolbarBottom']!=applied),display
+            assert display.get('EdgeScroll',False)==applied,display
             assert display['ModernHouses']==(not modern if applied else modern), display
             assert ((display['Width'],display['Height'])!=(1920,1080))==applied, display
     print('Game and editor menus, preferences apply and cancel OK, modern =',modern,flush=True)
@@ -130,7 +148,7 @@ def check_bottom_toolbar():
     ):
         path=out/('display.plist' if app==game else 'editor-display.plist')
         path.write_bytes(plistlib.dumps(dict(Width=w,Height=h,Zoom=3,GameSpeed=4,
-            Language=1,ModernHouses=modern,ToolbarBottom=True,ToolbarScale=100,
+            Language=1,ModernHouses=modern,ToolbarBottom=True,ToolbarScale=150,
             ToolbarX=4500,ToolbarY=2000)))
         sequence='+]-[O' if app==game else '+-'
         log=run(app,app.name+'-dock',6,MR_TEST_TOOLS=sequence+tool,
@@ -147,15 +165,73 @@ def check_bottom_toolbar():
         assert display['Zoom']==3 and (app==editor or display['GameSpeed']==4)
     print('Bottom toolbar positioning, controls and saved floating position OK',flush=True)
 
+def check_large_ui():
+    # Keep the same relative size above the former 1200-point limit.
+    path=out/'editor-display.plist'
+    path.write_bytes(plistlib.dumps(dict(Width=2056, Height=1329, PanelScale=150, Zoom=3,
+        ModernHouses=True, ToolbarBottom=True, ToolbarScale=150)))
+    log=run(editor,'large-ui',4,MR_TEST_TOOLS='g')
+    scale=re.search(r'\[view\] window=2056x1329 .*? ui=([\d.]+)',log)
+    assert scale and abs(float(scale[1])-1329/600)<.01
+    assert '[cursor] railway 37x53' in log and '[test-tools] g at' in log
+    path.write_bytes(plistlib.dumps(dict(Width=2056, Height=1329, PanelScale=130, Zoom=3,
+        ModernHouses=True, RailCursor=False)))
+    log=run(editor,'large-system',3)
+    assert re.search(r'\[cursor\] system-scaled \d+x\d+ hotspot=\d+,\d+ size=46',log),log[-900:]
+    assert '[cursor] railway' not in log
+    print('Large Retina interface and both cursor sizes OK',flush=True)
+
+def check_game_menu():
+    path=out/'display.plist'
+    path.write_bytes(plistlib.dumps(dict(Width=1920,Height=1080,Zoom=3,
+        Language=1,ModernHouses=True,PanelScale=150)))
+    log=run(game,'reveal',6,MR_TEST_TOOLS='ULK.LK',MR_MENU_RENDER_TRACE='1')
+    assert re.findall(r'\[menu-reveal\] (\w+)',log)==['edge','hidden','tab','hidden']
+    assert '[native-menu] bar' in log and '[cursor] railway 30x43' in log
+    assert '[status-strip] 01.04.01' in log and '[funds]' not in log
+    assert 'Spiel-Optionen' not in log
+    print('Combined status strip, game menu edge reveal, delayed hide and Tab OK',flush=True)
+
+def check_bank_date():
+    path=out/'display.plist'
+    path.write_bytes(plistlib.dumps(dict(Width=1920,Height=1080,Zoom=3,
+        Language=1,ModernHouses=True,PanelScale=150,ToolbarBottom=True,GameSpeed=10)))
+    log=run(game,'bank-date',8,MR_TEST_TOOLS='v',MR_TEST_TOOL_HOUR='11',
+            MR_PANEL_TRACE='1',MR_TTF_TRACE='1',MR_LANGUAGE='de')
+    # The first scenario starts in April of year 1. Its standard loan term
+    # is three years. Check both the guest data and the translated glyphs.
+    due=re.search(r'\[entry\] 120,74 .* 04/(\d\d)/04',log)
+    assert due and f'[info-ttf] {due[1]}.04.04 ' in log
+    assert f'[info-ttf] {due[1]}.04.       11:00 ' in log
+    print('Bank loan date and clock use the simulation month and year OK',flush=True)
+
+def check_map_edges():
+    path=out/'display.plist'
+    prefs=dict(Width=1920,Height=1080,Zoom=3,ToolbarBottom=True,ToolbarScale=100,
+               Language=1,ModernHouses=True,GameSpeed=4)
+    path.write_bytes(plistlib.dumps(prefs))
+    log=run(game,'edge-disabled',4,MR_TEST_TOOLS='@',MR_TEST_EDGE_POINTS='1919,510')
+    assert '[edge]' not in log
+    prefs['EdgeScroll']=True
+    path.write_bytes(plistlib.dumps(prefs))
+    log=run(game,'edges',7,MR_TEST_TOOLS='@@@@@L',MR_TEST_EDGE_POINTS=
+            '1919,510;930,18;960,937;1,500;1,1050')
+    directions=re.findall(r'\[edge\] direction=(\S+)',log)
+    assert [d for i,d in enumerate(directions) if not i or d!=directions[i-1]]==[
+        '1,0','0,-1','0,1','-1,0'],directions
+    log=run(game,'edge-ui',6,MR_TEST_TOOLS='U@G@',MR_TEST_EDGE_POINTS='1919,1050;1919,500')
+    assert '[edge]' not in log and '[menu] result 131/2' in log
+    print('Map edges, menu reveal, toolbar and modal protection OK',flush=True)
+
 def check_classic_controls():
     display_path=out/'display.plist'
     display=plistlib.loads(display_path.read_bytes())
     zoom=4 if intel_test else 2
-    display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4,ToolbarBottom=False)
+    display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4,ToolbarBottom=False,AutoHideMenu=False,RailCursor=False)
     display_path.write_bytes(plistlib.dumps(display))
     log=run(game,'classic-controls',8 if intel_test else 6,MR_LANGUAGE='en',MR_MODERN_HOUSES='0',
             MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1',MR_MENU_RENDER_TRACE='1')
-    assert '[funds]' in log
+    assert '[funds]' in log and '[cursor] railway' not in log
     assert f'[toolbar] zoom delta=1 level={zoom+1}' in log
     assert f'[toolbar] zoom delta=-1 level={zoom}' in log
     display=plistlib.loads(display_path.read_bytes())
@@ -184,7 +260,7 @@ def tiles(path):
 
 check_launch()
 for i in range(1,7):
-    log=run(editor,f'example{i}',2,MRCLICK='180,10,22',MR_MENU_PICK=f'190,{10+19*i}',
+    log=run(editor,f'example{i}',5,MRCLICK='180,10,22',MR_MENU_PICK=f'190,{10+19*i}',
             MR_TEST_TRACK_CURSOR='!315,427,250')
     assert f"OpenRF 'Example_{i}'" in log
 print('All six editor templates OK',flush=True)
@@ -234,7 +310,7 @@ assert display['Language']==1 and display['ModernHouses']
 # Confirm the displayed resolution selector and graphics button act on
 # the editor window when the user confirms the new preferences dialog.
 log=run(editor,'resolution',6,MR_RESOLUTION='1920x1080',MRCLICK='106,10,26',MRMENU='131,4',
-        MR_TEST_TRACK_CURSOR='!1214,429,420;!1060,335,320;!552,805,350')
+        MR_TEST_TRACK_CURSOR='!1214,379,420;!1060,268,320;!552,873,350')
 display=plistlib.loads((out/'editor-display.plist').read_bytes())
 assert '[preferences] apply' in log and not display['ModernHouses'] and display['Language']==1, display
 width,height=display['Width'],display['Height']
@@ -258,7 +334,9 @@ print('Reload in the Construction Set and game, bundle signature OK')
 # Language selection must work while there is no game window yet.
 for language, title in enumerate(('ファイル', '文件', 'Bestand', 'Αρχείο', 'File'),4):
     for app, prefs in ((game, 'display.plist'),(editor, 'editor-display.plist')):
-        log=run(app,f'{app.name}-lang{language}',3,MR_TEST_NATIVE_VIEW_ACTION=str(16+language),
+        # The game bar only draws its translated titles on reveal.
+        log=run(app,f'{app.name}-lang{language}',5,MR_TEST_NATIVE_VIEW_ACTION=str(16+language),
+                MR_TEST_TOOLS='U' if app==game else '',
                 MR_TTF_TRACE='1',MR_MODERN_HOUSES='1')
         assert f'[language] selected={language} game=0' in log, log[:1500]
         assert plistlib.loads((out/prefs).read_bytes())['Language']==language
@@ -267,6 +345,10 @@ print('Five startup languages in game and editor OK')
 check_zoom()
 check_preferences(False)
 check_preferences(True)
+check_large_ui()
+check_game_menu()
+check_bank_date()
+check_map_edges()
 check_bottom_toolbar()
 check_classic_controls()
 # This temporary tree includes original data and uncompressed screenshots.

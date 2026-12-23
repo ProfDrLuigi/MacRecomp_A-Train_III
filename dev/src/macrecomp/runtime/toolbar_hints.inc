@@ -1,6 +1,6 @@
 // Use the painted hit regions for small buttons as well as for the tool grid.
 // Hovering never sends an event to the simulated Macintosh.
-enum { TIP_DOZE=23,TIP_OWNER,TIP_OUT,TIP_IN,TIP_TURN,TIP_SLOW,TIP_FAST,TIP_GRIP };
+enum { TIP_DOZE=23,TIP_OWNER,TIP_OUT,TIP_IN,TIP_TURN,TIP_SLOW,TIP_FAST,TIP_GRIP,TIP_GEAR };
 static int hint_item=-1;
 static int hint_at(SDL_Rect body,int x,int y,SDL_Rect *target){
     if(inside_rect((*target=toolbar_grip(body)),x,y))return TIP_GRIP;
@@ -10,6 +10,8 @@ static int hint_at(SDL_Rect body,int x,int y,SDL_Rect *target){
         if(inside_rect(*target,x,y))return i;
     }
     if(!mr_editor_mode){
+        *target=gear_region(body);
+        if(inside_rect(*target,x,y))return TIP_GEAR;
         for(int i=0;i<2;i++){
             *target=site_button(body,i);
             if(inside_rect(*target,x,y))return TIP_DOZE+i;
@@ -40,7 +42,8 @@ static const char *hint_text(int i){
         {"Rotate map","Karte drehen","Tourner la carte","Girar mapa"},
         {"Slow down","Spiel verlangsamen","Ralentir le jeu","Ralentizar el juego"},
         {"Speed up","Spiel beschleunigen","Acc\216l\216rer le jeu","Acelerar el juego"},
-        {"Move toolbar","Werkzeugleiste verschieben","D\216placer la barre d\325outils","Mover barra de herramientas"}
+        {"Move toolbar","Werkzeugleiste verschieben","D\216placer la barre d\325outils","Mover barra de herramientas"},
+        {"Preferences","Einstellungen","Pr\216f\216rences","Preferencias"}
     };
     static const char *const hide[]={"Hide my properties","Eigenen Besitz ausblenden","Masquer mes propri\216t\216s","Ocultar mis propiedades"};
     static const char *const market[]={"Buy or sell trains","Z\237ge kaufen oder verkaufen","Acheter ou vendre des trains","Comprar o vender trenes"};

@@ -111,16 +111,27 @@ static void store_display_settings(void){
     if(display_settings_enabled)plat_save_display_settings(selected_width,selected_height,zoom_level,smooth_zoom,fullscreen_selected,current_language,toolbar_anchor_x,toolbar_anchor_y,plat_get_simulation_speed(),plat_get_train_smoothing(),plat_get_modern_houses());
 }
 static int panel_percent=140,toolbar_percent=100,toolbar_bottom;
+static int auto_hide_menu=1,rail_cursor=1,edge_scroll;
+static void update_cursor(void);
+static void show_game_menu(int mode);
+int plat_auto_hide_menu(void){return auto_hide_menu;}
+int plat_rail_cursor(void){return rail_cursor;}
+int plat_edge_scroll(void){return edge_scroll;}
 int plat_panel_percent(void){return panel_percent;}
 int plat_toolbar_percent(void){return toolbar_percent;}
 int plat_toolbar_bottom(void){return toolbar_bottom;}
-void plat_set_ui_sizes(int panels,int toolbar,int bottom){
+void plat_set_ui_sizes(int panels,int toolbar,int bottom,int hide,int cursor,int scroll){
+    auto_hide_menu=hide!=0;
+    show_game_menu(0);
+    rail_cursor=cursor!=0;
+    edge_scroll=scroll!=0;
     toolbar_bottom=bottom!=0;
     if(toolbar_bottom)toolbar_drag=0;
     panel_percent=panels>=100&&panels<=150?panels:140;
     toolbar_percent=toolbar>=100&&toolbar<=150?toolbar:100;
     presentation_pending=1;
     store_display_settings();
+    update_cursor();
     if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[ui] panels=%d toolbar=%d bottom=%d\n",panel_percent,toolbar_percent,toolbar_bottom);
 }
 void plat_set_modern_music(int enabled){
@@ -196,13 +207,17 @@ static Rect content_bounds,status_bounds;
 static double ui_scale=1.0;
 static int game_presentation;
 static int modal_pan;
+#include "rail_cursor.inc"
 static void update_view(void){
     if(!ren||!win)return;
     SDL_GetWindowSize(win,&window_width,&window_height);
     if(window_width<1||window_height<1)return;
-    ui_scale=window_height/600.0;
-    if(ui_scale<1.0)ui_scale=1.0;if(ui_scale>2.0)ui_scale=2.0;
+    // SDL lays out the UI in window points. Metal already applies the
+    // backing scale. Keep the same screen fraction above 1200 points too.
+    ui_scale=fmax(1.,window_height/600.);
     game_presentation=mr_game_content_bounds(&content_bounds,&status_bounds);
+    if(!game_presentation)show_game_menu(0);
+    update_cursor();
     Rect map;
     if(game_presentation&&mr_game_map_bounds(&map)){
         content_bounds.left=map.left;content_bounds.top=map.top;
@@ -536,6 +551,12 @@ static int dock_width(void){
 static SDL_Rect dock_region(SDL_Rect body,int x,int y,int w,int h){
     return project_art((SDL_Rect){0,0,dock_width(),DOCK_H},body,(Rect){y,x,y+h,x+w});
 }
+// The combined status strip stays on the map when the top menu hides.
+// Reserve its height when sizing or moving the vertical toolbar.
+static int status_strip_height(void){
+    if(mr_editor_mode||toolbar_bottom||!modern_toolbar())return 0;
+    return (int)lround(23*ui_scale*toolbar_percent/100.);
+}
 static int toolbar_grip_height(void){return toolbar_bottom?0:(int)(((modern_toolbar()?15:8)*toolbar_percent/100.)*ui_scale+0.5);}
 static int toolbar_top(void){return (int)(20*ui_scale+0.5)+2+toolbar_grip_height();}
 static int toolbar_rect(SDL_Rect *source,SDL_Rect *dest){
@@ -556,16 +577,21 @@ static int toolbar_rect(SDL_Rect *source,SDL_Rect *dest){
     int modern=modern_toolbar();
     int width=modern?105:source->w,height=modern?375:source->h+18;
     if(!mr_editor_mode)height+=modern?44:18;
-    scale=fmin(scale,fmin((window_height-top)/(double)height,window_width/(double)width));
+    int floor_y=window_height-status_strip_height();
+    scale=fmin(scale,fmin((floor_y-top)/(double)height,window_width/(double)width));
     if(scale<=0)return 0;
     int w=(int)(width*scale+0.5),h=(int)(height*scale+0.5);
-    int available_x=window_width-w,available_y=window_height-h-top;
+    int available_x=window_width-w,available_y=floor_y-h-top;
     int x=(int)((int64_t)available_x*toolbar_anchor_x/10000);
     int y=toolbar_anchor_y<0?(int)(b.top*ui_scale):top+(int)((int64_t)available_y*toolbar_anchor_y/10000);
     if(y<top)y=top;
-    if(y+h>window_height)y=window_height-h;
+    if(y+h>floor_y)y=floor_y-h;
     *dest=(SDL_Rect){x,y,w,h};
     return w>0&&h>0;
+}
+int plat_preferences_gear(void){
+    SDL_Rect src,body;
+    return game_presentation&&!mr_editor_mode&&modern_toolbar()&&toolbar_rect(&src,&body);
 }
 static int map_floor(void){
     SDL_Rect src,body;
@@ -575,7 +601,24 @@ static SDL_Rect toolbar_grip(SDL_Rect body){
     int h=toolbar_grip_height();
     return (SDL_Rect){body.x,body.y-h,body.w,h};
 }
+// The bar overlays the map. No viewport resize or pan on reveal.
+enum { MENU_HIDDEN, MENU_EDGE, MENU_TAB };
+static int menu_reveal;
+static Uint32 menu_hide_at;
+static void show_game_menu(int mode){
+    menu_hide_at=0;
+    if(menu_reveal==mode)return;
+    menu_reveal=mode;
+    presentation_pending=1;
+    if(getenv("MR_MENU_RENDER_TRACE"))fprintf(stderr,"[menu-reveal] %s\n",
+        mode==MENU_EDGE?"edge":mode==MENU_TAB?"tab":"hidden");
+}
+static int game_menu_auto(void){
+    return game_presentation&&!mr_editor_mode&&auto_hide_menu;
+}
 static int menu_rect(SDL_Rect *source,SDL_Rect *dest){
+    Rect popup;
+    if(game_menu_auto()&&!menu_reveal&&!mr_menu_popup_bounds(&popup))return 0;
     int width=mr_menu_bar_width();
     if(width<=0)return 0;
     if(width>QD_W)width=QD_W;
@@ -602,6 +645,11 @@ static int popup_rect(SDL_Rect *source,SDL_Rect *dest){
 static int status_rect(SDL_Rect *source,SDL_Rect *dest){
     if(status_bounds.right<=status_bounds.left||status_bounds.bottom<=status_bounds.top)return 0;
     *source=(SDL_Rect){status_bounds.left,status_bounds.top,status_bounds.right-status_bounds.left,status_bounds.bottom-status_bounds.top};
+    int strip=status_strip_height();
+    if(strip){
+        *dest=(SDL_Rect){0,window_height-strip,SDL_min(window_width,strip*21),strip};
+        return 1;
+    }
     SDL_Rect ts,td;int x=0;
     int w=(int)(source->w*ui_scale+0.5),h=(int)(source->h*ui_scale+0.5);
     if(toolbar_rect(&ts,&td)){
@@ -631,7 +679,7 @@ static void end_ride(void){
     ride_id=ride_offer=-1;ride_map=(SDL_Rect){0};ride_dx=ride_dy=0;
 }
 #include "satellite_layout.inc"
-enum { PREF_W=444, PREF_H=246 };
+enum { PREF_W=444, PREF_H=300 };
 static int preferences_shape(SDL_Rect src,uint32_t owner){
     return src.w==261&&src.h==(mr_editor_mode?130:141)&&dlg_count(owner)==6;
 }
@@ -713,9 +761,14 @@ static SDL_Rect report_region(SDL_Rect body,int i){
 static SDL_Rect toolbar_item(SDL_Rect body,int i){
     return i<16?icon_region(body,i):report_region(body,i-16);
 }
+static int control_width(SDL_Rect row,int zoom){
+    // Align both rows with the gear and rotation column.
+    if(!mr_editor_mode&&modern_toolbar())return row.w/4;
+    return zoom?row.w*140/510:row.w/5;
+}
 static int zoom_delta(SDL_Rect z,int x){
-    int dx=(x-z.x)*510/z.w;
-    return dx<140?-1:dx>=370?1:0;
+    int w=control_width(z,1);
+    return x<z.x+w?-1:x>=z.x+z.w-w?1:0;
 }
 static SDL_Rect zoom_region(SDL_Rect body){
     if(toolbar_bottom)return dock_region(body,dock_controls_x(),mr_editor_mode?31:7,
@@ -726,12 +779,12 @@ static SDL_Rect zoom_region(SDL_Rect body){
 }
 static SDL_Rect speed_region(SDL_Rect body){
     if(mr_editor_mode)return (SDL_Rect){0};
-    if(toolbar_bottom)return dock_region(body,dock_controls_x(),55,DOCK_CONTROLS,46);
-    if(modern_toolbar())return panel_region(body,32,2089,510,98);
+    if(toolbar_bottom)return dock_region(body,dock_controls_x(),55,DOCK_CONTROLS-(modern_toolbar()?48:0),46);
+    if(modern_toolbar())return panel_region(body,32,2089,396,98);
     SDL_Rect z=zoom_region(body);z.y+=z.h;return z;
 }
 static SDL_Rect speed_button(SDL_Rect row,int plus){
-    int w=row.w/5;
+    int w=control_width(row,0);
     return (SDL_Rect){row.x+(plus?row.w-w:0),row.y,w,row.h};
 }
 static SDL_Rect classic_area(SDL_Rect body){
@@ -1033,13 +1086,39 @@ static void turn_view(void){
     mr_train_motion_reset();mr_houses_reset();mr_refresh_map();presentation_pending=1;
     if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[turn] angle=%d centre=%d,%d view=%d,%d\n",mr_map_turn*90,px,py,last_x,last_y);
 }
-static void draw_turn_button(SDL_Rect body){
+static SDL_Rect gear_region(SDL_Rect body){
     SDL_Rect b=turn_region(body);
-    // Circular arrow with a four-position compass dot, drawn at output resolution.
+    b.y=speed_region(body).y;
+    return b;
+}
+static void toolbar_icon_frame(SDL_Rect b){
     SDL_SetRenderDrawColor(ren,1,25,32,255);SDL_RenderFillRect(ren,&b);
     SDL_Rect inner={b.x+1,b.y+1,b.w-2,b.h-2};
     SDL_SetRenderDrawColor(ren,2,76,76,255);SDL_RenderFillRect(ren,&inner);
     SDL_SetRenderDrawColor(ren,51,157,150,255);SDL_RenderDrawRect(ren,&inner);
+}
+static void draw_gear_button(SDL_Rect body){
+    SDL_Rect b=gear_region(body);
+    toolbar_icon_frame(b);
+    // Eight teeth around an open hub. Keep the pitch circle round even
+    // when the dock is wider than its design aspect ratio.
+    const float cx=b.x+.5f*b.w,cy=b.y+.5f*b.h,r=.36f*SDL_min(b.w,b.h);
+    SDL_Vertex v[8*4*2];
+    int indices[8*4*6];
+    SDL_Color gold={255,210,72,255};
+    for(int i=0;i<32;i++){
+        double t=(i/4+((double[]){-.24,-.14,.14,.24})[i%4])*M_PI/4;
+        float dx=r*cos(t),dy=r*sin(t),rim=i%4==1||i%4==2?1.f:.74f;
+        v[2*i]=(SDL_Vertex){{cx+rim*dx,cy+rim*dy},gold,{0}};
+        v[2*i+1]=(SDL_Vertex){{cx+.35f*dx,cy+.35f*dy},gold,{0}};
+        for(int j=0;j<6;j++)indices[6*i+j]=(2*i+(int[]){0,2,3,0,3,1}[j])%64;
+    }
+    SDL_RenderGeometry(ren,NULL,v,64,indices,192);
+}
+static void draw_turn_button(SDL_Rect body){
+    SDL_Rect b=turn_region(body);
+    toolbar_icon_frame(b);
+    // Circular arrow with a four-position compass dot, drawn at output resolution.
     float cx=b.x+.5f*b.w,cy=b.y+.51f*b.h,r=.302f*SDL_min(b.w,b.h);
     SDL_Vertex v[40*6+3];int count=0;
     SDL_Color gold={255,210,72,255};
@@ -1067,13 +1146,21 @@ static int toolbar_control(int x,int y){
     int turn=modern_toolbar()&&inside_rect(turn_region(body),x,y);
     SDL_Rect speed=speed_region(body);
     int sites=modern_toolbar()&&!mr_editor_mode;
+    int gear=sites&&inside_rect(gear_region(body),x,y);
     int dozer=sites&&inside_rect(site_button(body,0),x,y);
     int properties=sites&&inside_rect(site_button(body,1),x,y);
-    if(!dozer&&!properties&&!turn&&!inside_rect(z,x,y)&&!inside_rect(speed,x,y))return 0;
+    if(!gear&&!dozer&&!properties&&!turn&&!inside_rect(z,x,y)&&!inside_rect(speed,x,y))return 0;
     MRWindowOverlay windows[64];int n=mr_window_overlays(windows,64);
     for(int i=0;i<n;i++){
         SDL_Rect area;
         if(overlay_rects(&windows[i],&src,&area)&&inside_rect(area,x,y))return 0;
+    }
+    if(gear){
+        if(!modal_pan&&mr_can_pan()&&!paused){
+            show_game_menu(MENU_HIDDEN);
+            evpush(1,0,MR_GEAR_MENU_X,10);
+        }
+        return 1;
     }
     if(properties){
         if(mr_can_pan()&&!modal_pan&&!paused){
@@ -1121,7 +1208,7 @@ static int start_toolbar_drag(int x,int y){
 }
 static void move_toolbar(int x,int y){
     SDL_Rect source,body;if(!toolbar_rect(&source,&body))return;
-    int top=toolbar_top(),range_x=window_width-body.w,range_y=window_height-body.h-top;
+    int top=toolbar_top(),range_x=window_width-body.w,range_y=window_height-status_strip_height()-body.h-top;
     x-=toolbar_drag_x;y-=toolbar_drag_y+top;
     if(x<0)x=0;if(x>range_x)x=range_x;
     if(y<0)y=0;if(y>range_y)y=range_y;
@@ -1341,17 +1428,19 @@ static const char *ui_word(const char *key){
 static const char *ui_choice(const char *const names[]){
     return current_language<MR_JA?names[current_language]:ui_word(names[0]);
 }
+static const char *funds_label(int cash){
+    static const char *const names[][4]={{"Company assets","Firmenverm\232gen","Actifs","Activos"},
+                                         {"Cash","Bargeld","Liquidit\216s","Efectivo"}};
+    return ui_choice(names[cash]);
+}
 static void draw_funds(SDL_Rect menu,MRMenuPalette colors,double sx,double sy){
     int room=window_width-menu.w-menu.h/2;
-    if(mr_editor_mode||room<menu.h*3||!game_presentation||!mr_track_map()||map_floor()<window_height)return;
-    static const char *names[][2]={{"Company assets","Cash"},{"Firmenverm\232gen","Bargeld"},
-        {"Actifs","Liquidit\216s"},{"Activos","Efectivo"}};
+    if(mr_editor_mode||room<menu.h*3||!game_presentation||!mr_track_map()||toolbar_bottom||status_strip_height())return;
     char assets[32],cash[32],text[128];
     int64_t value=mr_company_assets();
     int32_t available=(int32_t)m68k_r32(0xfaa10);
     format_funds(assets,value);format_funds(cash,available);
-    const char *labels[2];
-    for(int j=0;j<2;j++)labels[j]=current_language<MR_JA?names[current_language][j]:ui_word(names[0][j]);
+    const char *labels[]={funds_label(0),funds_label(1)};
     snprintf(text,sizeof text,"%s  %s     %s  %s",labels[0],assets,labels[1],cash);
     int height=menu.h-2;
     if(room<mr_text_columns(text)*height*.44)
@@ -1592,7 +1681,7 @@ static void classic_control_button(SDL_Rect box,int plus,int enabled){
 }
 static void draw_classic_controls(SDL_Rect row,int zoom,const char *label){
     if(!row.h||!row.w)return;
-    int side=zoom?row.w*140/510:row.w/5;
+    int side=control_width(row,zoom);
     fill_art(row,0x999977);
     SDL_Rect center={row.x+side,row.y,row.w-2*side,row.h};
     fill_art(inset(center,1),0xccccaa);
@@ -1615,9 +1704,9 @@ static void draw_toolbar_control(SDL_Rect row,int zoom){
         return;
     }
     fill_art(row,0x073135);
-    int w=zoom?row.w*140/510:row.w/5;
+    int w=control_width(row,zoom);
     int space=row.w-2*w;
-    int h=SDL_min((row.h*2+1)/3,zoom?space*3/4:space/4);
+    int h=SDL_min((row.h*2+1)/3,zoom?space*3/4:space*3/10);
     SDL_Rect caption={row.x+w+2,row.y+(row.h-h)/2,space-4,h};
     sat_caption(caption,label,MR_TEXT_CENTER,CREAM);
     for(int plus=0;plus<2;plus++){
@@ -1977,12 +2066,13 @@ void plat_present(void){
     else for(int y=0;y<QD_H;y++)for(int x=0;x<QD_W;x++)
         composed[y*QD_W+x]=screen_px(x,y)?0xff000000u:0xffffffffu;
     mr_compose_desktop(composed);
-    if(!game_presentation)mr_compose_menu(composed);
+    if(!game_presentation&&mr_editor_mode)mr_compose_menu(composed);
     update_toolbar_selection(composed);
     color_shot();
     if(!tex)return;
     if(!game_presentation&&SDL_UpdateTexture(tex,NULL,composed,QD_W*4))return;
-    SDL_SetRenderDrawColor(ren,51,56,61,255);
+    if(game_presentation)SDL_SetRenderDrawColor(ren,51,56,61,255);
+    else SDL_SetRenderDrawColor(ren,0,0,0,255);
     if(SDL_RenderClear(ren)!=0)return;
     if(game_presentation){
         mr_storage_update(mr_track_map());
@@ -2003,7 +2093,7 @@ void plat_present(void){
         // Submit all writes before any UI draws to avoid breaking a
         // Metal render pass for each individual overlay.
         if(toolbar_rect(&toolbar_source,&toolbar_dest)&&!modern_toolbar())upload_region(tex,composed,toolbar_source);
-        if(status_rect(&ss,&sd))upload_region(tex,composed,ss);
+        if(!status_strip_height()&&status_rect(&ss,&sd))upload_region(tex,composed,ss);
         for(int i=0;i<n;i++){
             SDL_Rect source,dest;
             if(overlay_rects(&windows[i],&source,&dest))upload_region(tex,composed,source);
@@ -2031,10 +2121,14 @@ void plat_present(void){
             draw_toolbar_control(z,1);
             if(modern_toolbar())draw_turn_button(toolbar_dest);
             draw_toolbar_control(speed_region(toolbar_dest),0);
+            if(!mr_editor_mode&&modern_toolbar())draw_gear_button(toolbar_dest);
         }
         if(status_rect(&ss,&sd)){
-            SDL_RenderCopy(ren,tex,&ss,&sd);
-            draw_info_labels(mr_game_map_owner(),ss,sd);
+            if(status_strip_height())draw_status_strip(sd);
+            else{
+                SDL_RenderCopy(ren,tex,&ss,&sd);
+                draw_info_labels(mr_game_map_owner(),ss,sd);
+            }
         }
         for(int i=0;i<n;i++){
             SDL_Rect source,dest;
@@ -2103,12 +2197,15 @@ void plat_present(void){
     const char *render_path=getenv("MR_RENDER_SHOT");
     if(render_path){
         static uint32_t previous;
+        static int last_intro;
+        int intro=game_presentation?0:mr_intro_art();
         // Test a bounded region of consecutive Metal presentations. A single
         // full-size shot every 250ms cannot detect a missing intermediate car.
         const char *series=getenv("MR_TEST_HIDDEN_WINDOW")?getenv("MR_TEST_FRAME_REGION"):NULL;
         static unsigned samples;
         if(series&&(!game_presentation||samples>=120))render_path=NULL;
-        if(render_path&&(series||!previous||now-previous>=250)){
+        if(render_path&&(series||!previous||now-previous>=250||intro!=last_intro)){
+            last_intro=intro;
             previous=now?now:1;
             int w,h;SDL_GetRendererOutputSize(ren,&w,&h);
             SDL_Rect crop;char name[4096];
@@ -2239,6 +2336,63 @@ static int mouse_over_ui(int x,int y){
         if(overlay_rects(&windows[i],&source,&dest)&&inside_rect(dest,x,y))return 1;
     return 0;
 }
+// Arm only after mouse motion. A stationary pointer can keep scrolling,
+// but a click, focus change or modal dialog must require a fresh motion.
+static int edge_armed,edge_x,edge_y;
+static void edge_motion(const SDL_Event *event){
+    if(event->type==SDL_MOUSEMOTION){
+        edge_x=event->motion.x;edge_y=event->motion.y;
+        edge_armed=edge_scroll&&!event->motion.state;
+    }else if(event->type==SDL_MOUSEBUTTONDOWN||event->type==SDL_MOUSEWHEEL||
+             event->type==SDL_KEYDOWN||(event->type==SDL_WINDOWEVENT&&
+             (event->window.event==SDL_WINDOWEVENT_LEAVE||event->window.event==SDL_WINDOWEVENT_FOCUS_LOST||
+              event->window.event==SDL_WINDOWEVENT_SIZE_CHANGED)))edge_armed=0;
+}
+static void scroll_at_edge(void){
+    static int last_x,last_y;
+    static Uint64 tick;
+    static double distance;
+    int x=edge_x,y=edge_y,dx=0,dy=0;
+    if(!edge_scroll||!game_presentation||paused||modal_pan||sat_drag||toolbar_drag||
+       right_pressed||ride_id>=0||!mr_can_pan())edge_armed=0;
+    if(edge_armed&&!getenv("MR_TEST_HIDDEN_WINDOW")&&
+       (SDL_GetMouseFocus()!=win||SDL_GetKeyboardFocus()!=win||SDL_GetMouseState(NULL,NULL)))edge_armed=0;
+    if(!edge_armed&&!last_x&&!last_y)return;
+    if(edge_armed){
+        SDL_Rect src,bar;
+        int band=(int)lround(8*ui_scale);
+        int left=0,right=window_width,bottom=map_floor();
+        // Leave the very top for menu reveal. The active map edge moves
+        // below a visible menu and above the fixed bottom toolbar.
+        int top=menu_rect(&src,&bar)?bar.h:(int)lround(4*ui_scale);
+        if(!toolbar_bottom&&toolbar_rect(&src,&bar)&&y>=bar.y&&y<bar.y+bar.h){
+            if(bar.x<band)left=bar.x+bar.w;
+            if(bar.x+bar.w>right-band)right=bar.x;
+        }
+        if(status_rect(&src,&bar)&&x>=bar.x&&x<bar.x+bar.w)bottom=bar.y;
+        if(x>=left&&x<right&&y>=top&&y<bottom){
+            dx=(x>=right-band)-(x<left+band);
+            dy=(y>=bottom-band)-(y<top+band);
+            if((dx||dy)&&(mouse_over_ui(x,y)||(ride_control_visible()&&inside_rect(ride_box(),x,y))))
+                dx=dy=0;
+        }
+    }
+    Uint64 now=SDL_GetTicks64();
+    if(dx!=last_x||dy!=last_y){
+        last_x=dx;last_y=dy;tick=now+170;distance=0;
+        return;
+    }
+    if((!dx&&!dy)||now<tick+16)return;
+    // Travel at a constant screen speed independent of zoom, FPS and game speed.
+    distance+=SDL_min(now-tick,50)*view_area.h*.00038*(dx&&dy?.70710678:1.);
+    tick=now;
+    int step=(int)distance;
+    if(!step)return;
+    distance-=step;
+    if(syn_pan||pan_x_steps||pan_y_steps)return;
+    if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[edge] direction=%d,%d step=%d\n",dx,dy,step);
+    pan_map(dx*step,dy*step);
+}
 static void map_wheel(const SDL_MouseWheelEvent *wheel){
     static double pending;
     static Uint64 previous;
@@ -2339,6 +2493,20 @@ static void inject_toolbar_controls(void){
     if((c=='R'||c=='T'||c=='E')&&getenv("MR_TEST_HIDDEN_WINDOW")){
         ride_test(c);when=SDL_GetTicks()+450;return;
     }
+    if(c=='@'&&getenv("MR_TEST_HIDDEN_WINDOW")){
+        static const char *point;
+        if(!point)point=getenv("MR_TEST_EDGE_POINTS");
+        SDL_Event event={0};event.type=SDL_MOUSEMOTION;
+        if(!point||sscanf(point,"%d,%d",&event.motion.x,&event.motion.y)!=2)return;
+        point=strchr(point,';');point=point?point+1:"";
+        SDL_PushEvent(&event);when=SDL_GetTicks()+500;return;
+    }
+    if((c=='U'||c=='L'||c=='K')&&getenv("MR_TEST_HIDDEN_WINDOW")){
+        SDL_Event event={0};
+        if(c=='K'){event.type=SDL_KEYDOWN;event.key.keysym.sym=SDLK_TAB;}
+        else{event.type=SDL_MOUSEMOTION;event.motion.x=window_width/2;event.motion.y=c=='U'?1:window_height/2;}
+        SDL_PushEvent(&event);when=SDL_GetTicks()+420;return;
+    }
     if(c=='P'&&getenv("MR_TEST_HIDDEN_WINDOW")){
         SDL_Event key={0};key.type=SDL_KEYDOWN;key.key.keysym.sym=SDLK_p;
         SDL_PushEvent(&key);when=SDL_GetTicks()+850;return;
@@ -2365,6 +2533,8 @@ static void inject_toolbar_controls(void){
         box=market_ranges[c-'1'];x=box.x+box.w/2;
     }else if((c=='['||c==']')&&!mr_editor_mode){
         box=speed_button(speed_region(body),c==']');x=box.x+box.w/2;
+    }else if(c=='G'&&plat_preferences_gear()){
+        box=gear_region(body);x=box.x+box.w/2;
     }else if(c=='>'&&modern_toolbar()){
         box=turn_region(body);x=box.x+box.w/2;
     }else if(c=='+'||c=='-'||c=='='){
@@ -2510,6 +2680,34 @@ static void inject_intro_input_test(void){
     test=strchr(test,';');if(test)test++;
     since=now;
 }
+// A popup owns input until the original MenuSelect loop finishes. A
+// keyboard reveal stays open while the pointer travels towards the bar.
+static int handle_game_menu(const SDL_Event *e){
+    if(!game_menu_auto())return 0;
+    if(e->type==SDL_WINDOWEVENT&&(e->window.event==SDL_WINDOWEVENT_LEAVE||
+                                  e->window.event==SDL_WINDOWEVENT_FOCUS_LOST)){
+        show_game_menu(MENU_HIDDEN);
+        return 0;
+    }
+    if(paused||modal_pan||toolbar_drag||sat_drag||right_pressed||!mr_can_pan())return 0;
+    if(e->type==SDL_KEYDOWN){
+        if(e->key.keysym.sym==SDLK_TAB&&!(e->key.keysym.mod&(KMOD_CTRL|KMOD_GUI|KMOD_ALT|KMOD_SHIFT))){
+            if(!e->key.repeat)show_game_menu(menu_reveal?MENU_HIDDEN:MENU_TAB);
+            return 1;
+        }
+        if(e->key.keysym.sym==SDLK_ESCAPE&&menu_reveal){
+            show_game_menu(MENU_HIDDEN);
+            return 1;
+        }
+    }
+    int click=e->type==SDL_MOUSEBUTTONDOWN;
+    if(!click&&(e->type!=SDL_MOUSEMOTION||e->motion.state))return 0;
+    int y=click?e->button.y:e->motion.y;
+    if(y>=0&&y<(int)lround((menu_reveal?20:4)*ui_scale))show_game_menu(MENU_EDGE);
+    else if(click)show_game_menu(MENU_HIDDEN);
+    else if(menu_reveal==MENU_EDGE&&!menu_hide_at)menu_hide_at=SDL_GetTicks()+280;
+    return 0;
+}
 static void inject_track_cursor_test(int from_pump);
 void plat_pump(void){
     mr_music_pump();
@@ -2528,14 +2726,19 @@ void plat_pump(void){
             sent=1;SDL_Event quit={0};quit.type=SDL_QUIT;SDL_PushEvent(&quit);
         }
     }
-    if(!paused){inject_pan_test();inject_dismiss_test();}
+    if(paused)edge_armed=0;
+    else{inject_pan_test();inject_dismiss_test();}
     if(!paused||getenv("MR_TEST_HIDDEN_WINDOW"))inject_toolbar_controls();
     sat_event_test();
     inject_toolbar_test();
     inject_speed_test();
     inject_speed_drag_test();
     SDL_Event e;
+    if(menu_reveal&&(!mr_can_pan()||paused||
+        (menu_hide_at&&SDL_TICKS_PASSED(SDL_GetTicks(),menu_hide_at))))show_game_menu(MENU_HIDDEN);
     while(SDL_PollEvent(&e)){
+        edge_motion(&e);
+        if(handle_game_menu(&e))continue;
         if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEWHEEL||e.type==SDL_KEYDOWN||
            (e.type==SDL_WINDOWEVENT&&(e.window.event==SDL_WINDOWEVENT_LEAVE||
                                       e.window.event==SDL_WINDOWEVENT_FOCUS_LOST))){
@@ -2545,7 +2748,7 @@ void plat_pump(void){
         /* Nothing polls plat_quit_requested, so closing the window has to
          * act here or the title keeps running with no way to stop it. */
         if(e.type==SDL_QUIT){ quit_req=1; plat_shutdown(); exit(0); }
-        else if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED)update_view();
+        else if(e.type==SDL_WINDOWEVENT&&(e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED||e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED))update_view();
         else if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){sat_drag=0;right_pressed=right_drag=right_moved=0;finish_toolbar_drag();}
         else if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_p&&
                 !(e.key.keysym.mod&(KMOD_CTRL|KMOD_GUI|KMOD_ALT))&&
@@ -2673,7 +2876,10 @@ void plat_pump(void){
     }
     }while(paused);
     dispatch_toolbar_switch();
-    if(!toolbar_switch.active)dispatch_pan();
+    if(!toolbar_switch.active){
+        scroll_at_edge();
+        dispatch_pan();
+    }
 }
 
 int plat_quit_requested(void){ return quit_req; }
@@ -2838,5 +3044,6 @@ void plat_shutdown(void){
     rescue_texture=NULL;
     if(air_texture)SDL_DestroyTexture(air_texture);air_texture=NULL;
     if(tex)SDL_DestroyTexture(tex);if(map_tex)SDL_DestroyTexture(map_tex);if(ren)SDL_DestroyRenderer(ren);free(resolution_modes);resolution_modes=NULL;
+    reset_cursor();
     if(win)SDL_DestroyWindow(win); SDL_Quit();
 }

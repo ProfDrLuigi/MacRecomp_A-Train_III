@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.2 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.2/A-Train-III-macOS-universal-1.0.2.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.3 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.3/A-Train-III-macOS-universal-1.0.3.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -15,7 +15,7 @@ Build a railway, watch a city grow around it, then ride the evening train home. 
 
 [![Original Macintosh color graphics with the matching classic toolbar zoom and speed controls](screenshots/original.jpg)](screenshots/original.jpg)
 
-*To use the original color graphics, choose **Options → Preferences → Graphics – Original**. Choose **Graphics – Modern** in the same window to switch back. The added zoom and speed buttons also take on the classic toolbar's colors and appearance.*
+*To use the original color graphics, click the gear beside the speed controls and select **Graphics – Original**. To switch back, choose **Options → Preferences → Graphics – Modern**. The added zoom and speed buttons also take on the classic toolbar's colors and appearance.*
 
 </details>
 
@@ -87,6 +87,7 @@ The modern landscape includes a variety of animated animals and randomly timed e
 
 | Control | Function |
 | --- | --- |
+| Top edge of the game window or **Tab** | Reveal the in-game menu. Press Tab again or Esc to hide it. |
 | Arrow keys | Move the map in four directions |
 | Drag with the right mouse button | Pan the map directly |
 | Right-click without dragging | Close the current panel or menu |
@@ -100,20 +101,29 @@ The modern landscape includes a variety of animated animals and randomly timed e
 
 ### Expanded controls and interface
 
-[![The fixed bottom toolbar in modern graphics, with date, time and cash on the right](screenshots/bottom-toolbar.jpg)](screenshots/bottom-toolbar.jpg)
+| Vertical toolbar and status strip | Fixed bottom toolbar |
+| :---: | :---: |
+| [![The vertical toolbar and the new black status strip showing date, time, assets and cash](screenshots/status-strip.jpg)](screenshots/status-strip.jpg) | [![The fixed bottom toolbar with date, time and cash on the right](screenshots/bottom-toolbar.jpg)](screenshots/bottom-toolbar.jpg) |
+
+**New in 1.0.3** · The in-game menu hides automatically. Move the pointer to the top edge or press **Tab** to bring it back. In modern graphics, the gear beside **Speed +** opens Preferences in both layouts.
 
 - **Game speed** has its own minus and plus buttons beneath the zoom controls. Press **P** to pause or resume in modern mode. A large pause indicator appears on screen while the simulation and its animations are paused.
 - **Bulldozer** is a new unified demolition tool. Remove your own tracks, stations, buildings and plots without opening each separate construction category. You can also take a train off the tracks and return it to the depot.
 - **Property overlay** highlights your company's holdings with translucent green shading. Plot boundaries can also be toggled.
 - **Tooltips** explain the modern toolbar icons when you hover over them. Drag the vertical toolbar by its handle to reposition it.
-- **Toolbar at bottom** in **Options → Preferences** gives you an Amiga-inspired two-row layout in both the game and the Construction Set. It stays fixed across the full width of the window. Turn it off to return to the last position of the vertical toolbar.
+- Enable **Scroll at map edges** to pan by resting the pointer near the edge of the visible map. Use the strip above the bottom toolbar or just below the top menu. Scrolling stops over controls and dialogs.
+- **Auto-hide menu** keeps the map in place while the game menu opens above it. Turn this off in **Preferences** to keep the bar visible. The Construction Set keeps its menu visible. In the editor and in classic graphics, use **Options → Preferences**.
+- **Railway cursor** uses a gold arrow with a short stretch of track. Clear the checkbox to use the standard macOS pointer. On Retina displays, both arrows scale with the window height and the **Windows** percentage.
+- **Toolbar at bottom** in **Preferences** gives you an Amiga-inspired two-row layout in both the game and the Construction Set. It stays fixed across the full width of the window. Turn it off to return to the last position of the vertical toolbar.
 - **Redesigned windows** use new artwork, readable native-resolution text, consistent buttons and improved layouts for construction, train selection, timetables, financial reports, stock trading, notifications and save prompts.
-- **Options → Preferences** groups sound effects, music playback, day and night, graphics, soundtrack, property lines, language and display options in a single window in both graphics modes. The classic dialog keeps its black-and-white Macintosh styling. Choose a resolution, full screen, smooth zoom, smooth train motion and separate sizes for windows and the toolbar. Confirm with **OK** or use **Cancel** to keep your previous settings. The new zoom and speed controls blend into both graphics modes. Resolution changes resize the window even during an automatic or manual game pause.
+- **Preferences** groups sound effects, music playback, day and night, graphics, soundtrack, property lines, language and display options in a single window in both graphics modes. The classic dialog keeps its black-and-white Macintosh styling. Choose a resolution, full screen, smooth zoom, smooth train motion and separate sizes for windows and the toolbar. Confirm with **OK** or use **Cancel** to keep your previous settings. The new zoom and speed controls blend into both graphics modes. Resolution changes resize the window even during an automatic or manual game pause.
 - The game and Construction Set save independent display, graphics and language preferences.
 
 ## Run the company
 
-With the vertical toolbar, the menu bar shows company assets and available cash separately. With the bottom toolbar, the menu bar hides these balances and you can read the date, time and cash on the right of the toolbar. The redesigned financial panels and paged stock market put balances, quantities, prices and market movements in readable tables. The stock market uses **real company names for all 24 listings in both graphics modes**. For example, `I.B.breM.` appears as **IBM**, alongside companies such as Toyota, Panasonic and Kyocera. The names are editorial choices. Prices and trades follow the game's simulation.
+With modern graphics and the vertical toolbar, a black strip at the lower left shows the date, time, company assets and available cash. These figures stay visible when the top menu hides. The bottom toolbar shows the date, time and cash on the right.
+
+The redesigned financial panels and paged stock market put balances, quantities, prices and market movements in readable tables. The stock market uses **real company names for all 24 listings in both graphics modes**. For example, `I.B.breM.` appears as **IBM**, alongside companies such as Toyota, Panasonic and Kyocera. The names are editorial choices. Prices and trades follow the game's simulation.
 
 [![The Stock Market window open to listings 17–24, including Toyota and IBM](screenshots/stocks.jpg)](screenshots/stocks.jpg)
 
@@ -139,11 +149,11 @@ The complete new soundtrack, like the new graphics, was generated with AI for th
 
 - 17 new tracks cover the title screen, introduction, seasons, Bullet Train, game events, short musical cues, success and failure.
 - The Christmas sequence includes new renditions of **Silent Night**, **Jingle Bells** and **Deck the Halls**.
-- Music and graphics can be switched independently in **Options → Preferences** in both graphics modes, so the original score and original artwork remain available in any combination.
+- Music and graphics can be switched independently in **Preferences** in both graphics modes, so the original score and original artwork remain available in any combination.
 
 ### Eight additional languages
 
-This project adds eight interface translations to the supported English Macintosh edition. German, French and Spanish are joined by Japanese, Simplified Chinese, Dutch, Greek and Italian. Both the game and Construction Set offer all nine languages. The macOS Language menu works from the intro onwards, and the same choice is available in **Options → Preferences** in both graphics modes. The native macOS menus use the host's preferred language independently of the in-game language. The launcher uses English or German.
+This project adds eight interface translations to the supported English Macintosh edition. German, French and Spanish are joined by Japanese, Simplified Chinese, Dutch, Greek and Italian. Both the game and Construction Set offer all nine languages. The macOS Language menu works from the intro onwards, and the same choice is available in **Preferences** in both graphics modes. The native macOS menus use the host's preferred language independently of the in-game language. The launcher uses English or German.
 
 Menus, toolbar labels and tooltips, dialogs and reports use the selected language. Some game text may still retain original wording.
 

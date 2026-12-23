@@ -748,6 +748,10 @@ static void panel_generic(Panel *p,int bank){
                 if(b.top>110)y=112;
                 else if(x>=192)y=30+14*((b.top-25)/14);
                 else y=29+13*((b.top-25)/13);
+                if(b.top==74&&x==120){
+                    print_label(panel_box(p,x,y,180-x,height),l,MR_TEXT_RIGHT,INK);
+                    continue;
+                }
                 if(l->alignment==MR_TEXT_LEFT&&width>8)width=fmin(width+23,(b.top>110?311:x<160?180:280)-x);
             }
             SDL_Rect dst=panel_box(p,x,y,width,height);

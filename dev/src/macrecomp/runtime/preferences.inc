@@ -1,10 +1,10 @@
 // Keep display options pending while the original dialog owns sound,
 // music playback and day/night. Apply both sets only on its OK item.
-enum { PR_FULL=1,PR_SMOOTH,PR_TRAINS,PR_LINES,PR_BOTTOM,PR_GRAPHIC,PR_MUSIC,
+enum { PR_FULL=1,PR_SMOOTH,PR_TRAINS,PR_LINES,PR_BOTTOM,PR_CURSOR,PR_SCROLL,PR_HIDE_MENU,PR_GRAPHIC,PR_MUSIC,
        PR_RES,PR_LANG,PR_PANELS,PR_TOOLS };
 static struct {
     uint32_t owner;
-    int result,full,smooth,trains,lines,modern,music,width,height,lang,panels,tools,bottom;
+    int result,full,smooth,trains,lines,modern,music,width,height,lang,panels,tools,bottom,cursor,hide,scroll;
 } prefs;
 
 static void preference_target(const Panel *p,SDL_Rect b,int action){
@@ -24,6 +24,9 @@ static int preference_click(int x,int y){
         case PR_TRAINS:prefs.trains^=1;break;
         case PR_LINES:prefs.lines^=1;break;
         case PR_BOTTOM:prefs.bottom^=1;break;
+        case PR_CURSOR:prefs.cursor^=1;break;
+        case PR_SCROLL:prefs.scroll^=1;break;
+        case PR_HIDE_MENU:prefs.hide^=1;break;
         case PR_GRAPHIC:prefs.modern=step>0;break;
         case PR_MUSIC:prefs.music=step>0;break;
         case PR_RES:{
@@ -59,8 +62,9 @@ void plat_finish_preferences(void){
     if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[preferences] %s\n",prefs.result==2?"apply":"discard");
     if(prefs.result!=2)return;
     if(current_language!=prefs.lang)plat_set_language(prefs.lang);
-    if(panel_percent!=prefs.panels||toolbar_percent!=prefs.tools||toolbar_bottom!=prefs.bottom)
-        plat_set_ui_sizes(prefs.panels,prefs.tools,prefs.bottom);
+    if(panel_percent!=prefs.panels||toolbar_percent!=prefs.tools||toolbar_bottom!=prefs.bottom||
+       rail_cursor!=prefs.cursor||auto_hide_menu!=prefs.hide||edge_scroll!=prefs.scroll)
+        plat_set_ui_sizes(prefs.panels,prefs.tools,prefs.bottom,prefs.hide,prefs.cursor,prefs.scroll);
     if(!mr_editor_mode&&mr_music_modern()!=prefs.music)plat_set_modern_music(prefs.music);
     if(smooth_zoom!=prefs.smooth)plat_set_smoothing(prefs.smooth);
     if(train_smoothing_selected!=prefs.trains)plat_set_train_smoothing(prefs.trains);
@@ -106,7 +110,7 @@ static int preferences_panel(Panel *source){
     Panel expanded=*source,*p=&expanded;
     int w=p->src.w=PREF_W,h=p->src.h=PREF_H,rows=mr_editor_mode?2:3;
     Rect hit[5];
-    int checked[8];
+    int checked[11],count=rows+(mr_editor_mode?7:8);
     for(int i=0;i<rows+2;i++){
         int type;uint32_t handle;
         if(!dlg_get_item(p->owner,i+1,&type,&handle,&hit[i])||type!=(i<2?4:5)||!handle)return 0;
@@ -118,11 +122,25 @@ static int preferences_panel(Panel *source){
         prefs.full=fullscreen_selected;prefs.smooth=smooth_zoom;prefs.trains=train_smoothing_selected;
         prefs.lines=mr_lot_boundaries;prefs.modern=modern_houses_selected;prefs.music=mr_music_modern();
         prefs.lang=current_language;prefs.panels=panel_percent;prefs.tools=toolbar_percent;prefs.bottom=toolbar_bottom;
+        prefs.cursor=rail_cursor;prefs.hide=auto_hide_menu;prefs.scroll=edge_scroll;
         prefs.width=selected_width?selected_width:window_width;
         prefs.height=selected_height?selected_height:window_height;
     }
     checked[rows]=prefs.full;checked[rows+1]=prefs.smooth;
     checked[rows+2]=prefs.trains;checked[rows+3]=prefs.lines;checked[rows+4]=prefs.bottom;
+    checked[rows+5]=prefs.cursor;checked[rows+6]=prefs.scroll;checked[rows+7]=prefs.hide;
+    static const char *const scroll_names[MR_LANGUAGES]={
+        "Scroll at map edges","Am Kartenrand scrollen","D\216filement aux bords","Desplazar en los bordes",
+        "画面端でスクロール","边缘滚动","Scrollen aan de rand","Κύλιση στα άκρα","Scorri ai bordi"
+    };
+    static const char *const cursor_names[MR_LANGUAGES]={
+        "Railway cursor","Gleis-Mauszeiger","Curseur ferroviaire","Cursor ferroviario",
+        "線路カーソル","铁轨光标","Spoorwegcursor","Δείκτης με ράγες","Cursore ferroviario"
+    };
+    static const char *const hide_names[MR_LANGUAGES]={
+        "Auto-hide menu","Men\237 autom. ausblenden","Masquer le menu auto.","Ocultar men\234 autom.",
+        "メニューを自動的に隠す","自动隐藏菜单","Menu autom. verbergen","Αυτόματη απόκρυψη μενού","Nascondi menu autom."
+    };
     static const char *const dock_names[MR_LANGUAGES]={
         "Toolbar at bottom","Werkzeugleiste unten","Barre en bas","Barra inferior",
         "ツールバーを下に表示","底部工具栏","Werkbalk onderaan","Γραμμή εργαλείων κάτω","Barra in basso"
@@ -146,8 +164,8 @@ static int preferences_panel(Panel *source){
     const char *options[]={"Full Screen","Smooth Zoom","Smooth Train Motion","Property lines"};
     if(classic)fill_menu_rect(panel_box(p,left+5,top,1,space),0xff909090);
     else panel_table(p,6,top,left,space);
-    for(int i=0;i<rows+5;i++){
-        int y=top+i*space/(rows+5),bottom=top+(i+1)*space/(rows+5);
+    for(int i=0;i<count;i++){
+        int y=top+i*space/count,bottom=top+(i+1)*space/count;
         if(i&&!classic)panel_rule(p,12,y,left-12);
         int mid=(y+bottom)/2;
         SDL_Rect box=panel_box(p,14,mid-8,16,16);
@@ -175,7 +193,10 @@ static int preferences_panel(Panel *source){
         }
         int label=mr_editor_mode&&i==1?3:i+1;
         const char *name=i<rows?ui_choice(labels[label]):
-                         i==rows+4?dock_names[current_language]:sat_string(options[i-rows]);
+                         i==rows+4?dock_names[current_language]:
+                         i==rows+5?cursor_names[current_language]:
+                         i==rows+6?scroll_names[current_language]:
+                         i==rows+7?hide_names[current_language]:sat_string(options[i-rows]);
         sat_caption(panel_box(p,36,mid-8,left-37,16),name,MR_TEXT_LEFT,ink);
         SDL_Rect row=panel_box(p,7,y,left-2,bottom-y);
         if(i<rows){

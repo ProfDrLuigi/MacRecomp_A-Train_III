@@ -188,11 +188,16 @@ void plat_fullscreen(void);
 int mr_game_window_visible(void);
 void mr_refresh_map(void);
 int mr_game_hour(void);
+int mr_game_clock(char date[16],char time[8],int show_year);
 int mr_night_clock(void);
 int mr_map_frame_ready(void);
 int mr_game_content_bounds(Rect *box,Rect *status);
 uint32_t mr_game_map_owner(void);
 int mr_game_map_bounds(Rect *box);
+// A toolbar shortcut is routed through the game's standard MenuSelect
+// handler, using a position outside the guest's clickable desktop.
+enum { MR_GEAR_MENU_X=QD_MAX_W+1 };
+int plat_preferences_gear(void);
 int mr_menu_bar_width(void);
 typedef struct {
     Rect box;

@@ -6,7 +6,34 @@ typedef struct {int w,h; long offset; unsigned size; SDL_Texture *texture;} Pict
 static PictureArt art[2026];
 static int art_loaded;
 static FILE *art_file;
+static SDL_Rect icon_art(int i);
+static SDL_Texture *dock_glyphs;
+// Separate the silhouettes from the cream paper once, after uploading
+// the intact vertical toolbar. Keep light colours inside dark outlines.
+static void cache_dock_glyphs(unsigned char *pixels,int w,int h){
+    if(w<540||h<1195)return;
+    for(int i=0;i<16;i++){
+        SDL_Rect cell=icon_art(i);
+        for(int y=8;y<cell.h-8;y++){
+            unsigned char *row=pixels+4*((cell.y+y)*w+cell.x);
+            for(int side=0;side<2;side++)for(int x=24;x<cell.w-24;x++){
+                unsigned char *p=row+4*(side?cell.w-1-x:x);
+                if(p[0]<170||p[1]<140||p[2]>p[0]+12||p[2]>p[1]+18)break;
+                p[3]=0;
+            }
+        }
+    }
+    dock_glyphs=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,w,1195);
+    if(!dock_glyphs)return;
+    if(SDL_UpdateTexture(dock_glyphs,NULL,pixels,w*4)<0){
+        SDL_DestroyTexture(dock_glyphs);dock_glyphs=NULL;return;
+    }
+    SDL_SetTextureBlendMode(dock_glyphs,SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(dock_glyphs,SDL_ScaleModeLinear);
+}
 static void art_release(void){
+    if(dock_glyphs)SDL_DestroyTexture(dock_glyphs);
+    dock_glyphs=NULL;
     for(size_t i=0;i<sizeof art/sizeof *art;i++)if(art[i].texture)SDL_DestroyTexture(art[i].texture);
     if(art_file)fclose(art_file);
     art_file=NULL;
@@ -44,6 +71,7 @@ static SDL_Texture *art_texture(unsigned id){
             if(t&&SDL_UpdateTexture(t,NULL,pixels,a->w*4)==0){
                 SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);SDL_SetTextureScaleMode(t,SDL_ScaleModeLinear);
                 a->texture=t;
+                if(id==2000)cache_dock_glyphs(pixels,a->w,a->h);
                 if(getenv("MR_ART_TRACE"))fprintf(stderr,"[art] texture %u %dx%d\n",id,a->w,a->h);
             }else if(t)SDL_DestroyTexture(t);
         }
