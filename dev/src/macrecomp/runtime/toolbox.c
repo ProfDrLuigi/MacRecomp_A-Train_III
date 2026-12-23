@@ -1850,16 +1850,8 @@ static uint32_t resize_entry;
 static uint32_t close_tool_entry,close_tool_window_slot,pending_close_tool;
 void mr_set_close_tool_entry(uint32_t entry,uint32_t slot){close_tool_entry=entry;close_tool_window_slot=slot;}
 static int requested_grow_width,requested_grow_height;
-static int pending_view_action,applying_view;
+static int applying_view;
 void mr_set_resize_entry(uint32_t entry){resize_entry=entry;}
-void mr_queue_view_action(int action){
-    // Intro and scenario selection poll Button or the modal filter instead
-    // of WaitNextEvent. Language only changes host labels and preferences.
-    int language=mr_language_for_tag(action);
-    if(language>=0)plat_set_language(language);
-    else if(action>=1000)plat_select_resolution(action-1000);
-    else pending_view_action=action;
-}
 static void resize_pixmap(uint32_t p,int width,int height){
     if(!p||m68k_r32(p)!=color_pixels)return;
     Rect b=rd_rect(p+6);b.right=b.left+width;b.bottom=b.top+height;
@@ -2033,48 +2025,6 @@ int mr_localize_text(char text[256],int length){
     if(n>=256)return length;
     memcpy(text,translation,n+1);return (int)n;
 }
-static void apply_view_action(int action){
-    if(applying_view||action<1)return;
-    applying_view=1;
-    switch(action){
-    case 1:case 2:case 3:case 4:case 15:plat_set_zoom(action==15?5:action);break;
-    case 5:plat_fullscreen();break;
-    case 6:plat_set_smoothing(!plat_get_smoothing());break;
-    case 9:plat_set_train_smoothing(!plat_get_train_smoothing());break;
-    case 10:case 11:plat_set_modern_houses(action==11);break;
-    case 17:case 18:if(!mr_editor_mode)plat_set_modern_music(action==18);break;
-    case 14:plat_toggle_lot_boundaries();break;
-#ifdef __APPLE__
-    case 16:{extern void plat_choose_ui_sizes(void);plat_choose_ui_sizes();break;}
-    case 30:case 31:{
-        extern void plat_choose_view_setting(int language);
-        plat_choose_view_setting(action==31);
-        break;
-    }
-#endif
-    default:if(action>=1000)plat_select_resolution(action-1000);break;
-    }
-    applying_view=0;
-}
-static const char *view_items[]={"Full Screen","Smooth Zoom","Smooth Train Motion","Graphics - Original","Graphics - Modern","Music - Original","Music - Modern","Property lines","Windows and Toolbar...","Resolution","Language"};
-// Keep native action IDs stable, including 5 for full screen.
-static const int view_actions[]={5,6,9,10,11,17,18,14,16,30,31};
-enum { VIEW_COUNT=sizeof(view_items)/sizeof(view_items[0]) };
-_Static_assert(VIEW_COUNT==sizeof(view_actions)/sizeof(view_actions[0]),"view actions");
-// The editor uses its own palette, drawing functions and tool indexes.
-static int visible_view_items(void){return VIEW_COUNT-(mr_editor_mode?2:0);}
-static int view_item_index(int row){return mr_editor_mode&&row>=5?row+2:row;}
-static int view_item_checked(int action){
-    switch(action){
-    case 5:return plat_is_fullscreen();
-    case 6:return plat_get_smoothing();
-    case 9:return plat_get_train_smoothing();
-    case 10:case 11:return plat_get_modern_houses()==(action==11);
-    case 17:case 18:return mr_music_modern()==(action==18);
-    case 14:return mr_lot_boundaries&&plat_get_modern_houses();
-    default:return 0;
-    }
-}
 /* The native window presents the resource-defined menu bar over QuickDraw. */
 static uint32_t speed_dialog_owner,speed_control_record;
 static void sync_speed_control(uint32_t c){
@@ -2207,7 +2157,7 @@ static int localized_label(char label[256],uint32_t address,int length){
     if(length>255)length=255;
     for(int i=0;i<length;i++){
         unsigned ch=m68k_r8(address+i);
-        label[i]=ch==0x14?'*':(char)ch;
+        label[i]=ch==0x14?(char)0xf0:(char)ch;
     }
     label[length]=0;return mr_localize_text(label,length);
 }
@@ -2618,6 +2568,11 @@ void mr_map_frame(const uint32_t *composed,uint32_t *frame){
         if(i==map||!g_wins[i]||!m68k_r8(g_wins[i]+110))continue;
         Rect b=g_win_bounds[i],r;
         if(has_titlebar(i))b.top-=18;
+        // The modal double rule extends beyond the QuickDraw content
+        // rectangle. It moves with the host panel, not the zoomed map.
+        if(g_wins[i]==g_front_dlg){
+            b.left-=4;b.right+=4;b.top-=4;b.bottom+=4;
+        }
         if(!rect_sect(&b,&content,&r))continue;
         if(r.left<0)r.left=0;if(r.top<0)r.top=0;
         if(r.right>QD_W)r.right=QD_W;if(r.bottom>QD_H)r.bottom=QD_H;
@@ -2917,25 +2872,8 @@ int mr_menu_entries(int popup,MRMenuEntry *entries,int capacity){
             *entry=(MRMenuEntry){.box={0,menu_left(i),19,menu_left(i+1)},
                                  .selected=i==menu_active,.enabled=menu_enabled(p,0)};
             entry->length=localized_label(entry->text,p+15,m68k_r8(p+14));
-        }
-        if(n<capacity){
-            int x=menu_left(menu_count);
-            MRMenuEntry *entry=&entries[n++];
-            *entry=(MRMenuEntry){.box={0,x,19,x+66},.selected=menu_active==-2,.enabled=1};
-            const char *title=mr_localized_message("View",4);
-            entry->length=(int)strlen(title);memcpy(entry->text,title,entry->length+1);
-        }
-        return n;
-    }
-    if(menu_active==-2){
-        int left=menu_left(menu_count);
-        for(int i=0;i<visible_view_items()&&n<capacity;i++){
-            int y=20+i*19,index=view_item_index(i),action=view_actions[index];
-            MRMenuEntry *entry=&entries[n++];
-            *entry=(MRMenuEntry){.box={y,left,y+19,left+212},.enabled=action!=14||plat_get_modern_houses(),.selected=menu_hover==i+1,
-                 .checked=view_item_checked(action)};
-            strcpy(entry->text,view_items[index]);
-            entry->length=mr_localize_text(entry->text,(int)strlen(entry->text));
+            // Some editor menu resources use a literal star for the Apple title.
+            if(m68k_r16(p)==128&&entry->length==1&&entry->text[0]=='*')entry->text[0]=(char)0xf0;
         }
         return n;
     }
@@ -3003,14 +2941,9 @@ void mr_compose_menu(uint32_t *frame){
 }
 int mr_menu_bar_width(void){
     if(!menu_visible||!menu_count)return 0;
-    return menu_left(menu_count)+66;
+    return menu_left(menu_count);
 }
 int mr_menu_popup_bounds(Rect *box){
-    if(menu_active==-2){
-        int left=menu_left(menu_count);
-        *box=(Rect){20,left,20+visible_view_items()*19,left+212};
-        return 1;
-    }
     uint32_t p=menu_data(menu_active);
     if(!p)return 0;
     int rows=0;while(rows<255&&menu_item(p,rows+1))rows++;
@@ -3018,34 +2951,7 @@ int mr_menu_popup_bounds(Rect *box){
     *box=(Rect){20,left,20+rows*19,left+menu_width(p)};
     return rows>0;
 }
-static uint32_t track_view_menu(void){
-    menu_active=-2;menu_hover=-1;int first_release=0,choice=0;
-    unsigned polls=0;static const char *test;static int init;if(!init){test=getenv("MR_VIEW_PICK");init=1;}
-    for(;;){
-        plat_pump();int h,v;plat_get_mouse(&h,&v);
-        int left=menu_left(menu_count);
-        menu_hover=h>=left&&h<left+212&&v>=20&&v<20+visible_view_items()*19?(v-20)/19+1:-1;
-        plat_present();
-        if(test&&*test&&++polls==45){int x,y;if(sscanf(test,"%d,%d",&x,&y)==2){plat_inject_click(x,y);test=strchr(test,';');if(test)test++;}}
-        int what,msg,x,y;
-        if(plat_next_event(&what,&msg,&x,&y)){
-            if(what==3&&msg==27)break;
-            if(what==2||(first_release&&what==1)){
-                if(x>=left&&x<left+212&&y>=20&&y<20+visible_view_items()*19){choice=(y-20)/19+1;break;}
-                if(what==2&&!first_release&&y<20){first_release=1;continue;}
-                if(what==1||first_release)break;
-                first_release=1;
-            }
-        }
-        if(plat_quit_requested())exit(0);
-        poll_system_tasks();struct timespec delay={0,10000000};nanosleep(&delay,0);
-    }
-    /* Resolve the choice once the popup has closed. Native setting dialogs
-     * can then run without leaving a stale guest menu on screen. */
-    menu_active=menu_hover=-1;apply_view_action(choice>0&&choice<=visible_view_items()?view_actions[view_item_index(choice-1)]:0);plat_present();return 0;
-}
 static uint32_t track_menu(int h,int v) {
-    if(h>=menu_left(menu_count)&&h<menu_left(menu_count)+66)return track_view_menu();
     menu_active=menu_at(h);menu_hover=-1;
     if(menu_active<0||!menu_enabled(menu_data(menu_active),0)){menu_active=-1;return 0;}
     int first_release=0;
@@ -3363,7 +3269,7 @@ void m68k_trap(uint16_t raw){
         if(mr_editor_mode)editor_sound_pump();
         if(pending_close_tool)apply_close_tool();
         if(demolition.map)apply_demolition();
-        if(pending_view_action&&!applying_view){int action=pending_view_action;pending_view_action=0;apply_view_action(action);}
+        if(!g_front_dlg&&!applying_view)plat_finish_preferences();
         if(!applying_view&&!g_front_dlg&&mr_game_window_visible()&&(QD_W!=QD_MAX_W||QD_H!=QD_MAX_H)){
             applying_view=1;
             change_game_area(QD_MAX_W,QD_MAX_H);
@@ -3875,6 +3781,8 @@ void m68k_trap(uint16_t raw){
     case 0xA935: /*InsertMenu*/ {
         int before=pop16();uint32_t h=pop32(),p=m68k_r32(h);
         if(p&&menu_count<32){
+            // The disabled Edit menu is resource 130 in both applications.
+            if((mr_editor_mode||resize_entry==0x240cf2)&&m68k_r16(p)==130)break;
             // Omit Windows from both A-Train menu bars before computing
             // title positions and keyboard shortcuts. The editor keeps Examples.
             if((mr_editor_mode||resize_entry==0x240cf2)&&m68k_r16(p)==132){
@@ -4480,6 +4388,7 @@ void m68k_trap(uint16_t raw){
         uint32_t ihp=pop32(),filter=pop32();
         if(filter&&ihp)run_modal_filter(filter,ihp);
         else {int hit=dlg_modal(g_front_dlg);if(ihp)m68k_w16(ihp,hit);}
+        if(ihp)plat_preference_hit(g_front_dlg,m68k_r16(ihp));
     } break;
     case 0xA98D: /*GetDialogItem*/ {
         uint32_t bp=pop32(), hp=pop32(), tp=pop32(); int16_t n=pop16(); uint32_t d=pop32();
@@ -4527,6 +4436,7 @@ void m68k_trap(uint16_t raw){
         }else if(dialog&&(what==3||what==5)&&(m68k_r32(ev+2)&255)==13)hit=1;
         else if(dialog&&what==6&&m68k_r32(ev+2)==dialog)dlg_draw(dialog);
         if(dp)m68k_w32(dp,dialog);if(ip)m68k_w16(ip,hit);
+        if(hit)plat_preference_hit(dialog,hit);
         retbool(hit!=0);
     } break;
     case 0xA989: { /*CouldAlert: preload the alert and its item list*/

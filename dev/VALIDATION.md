@@ -1,4 +1,4 @@
-# Validation for wrapper 1.0.1
+# Validation for wrapper 1.0.2
 
 ## Release layout
 
@@ -7,7 +7,7 @@ From the repository root, verify the local archive before extracting it.
 ```sh
 (cd release && shasum -a 256 -c SHA256SUMS)
 export MTL_HUD_ENABLED=1
-python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.1.zip "$HOME/Downloads/a-train.zip"
+python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.2.zip "$HOME/Downloads/a-train.zip"
 ```
 
 The [release test](tests/release.py) checks the ZIP member list and CRCs, extracts the app into a temporary directory, verifies its code signature, macOS 11.0 deployment target in both slices of all four Universal 2 binaries, and checks dependency paths and modern asset checksums. It compares bundle files with original archive members and reconstructed resources. It also checks the two executables for whole embedded disk or cache payloads of at least 64 bytes.
@@ -30,11 +30,15 @@ The [integration runner](tests/integration.py) uses hidden windows, Metal, isola
 
 - Start the editor from the game menu, check for a single child process and verify the game remains paused.
 - Confirm the plain A-Train III title, the modern blank landscape and all six original editor examples.
+- Detect the runway in Example 5. Force a rescue during each type of arrival and check the phase order and altitude from approach through dispatch, foam, extinguishing and takeoff. The second run also rotates the map through 90°, 180° and 270°. The normal random schedule is independent of this hidden test mode.
+- For a visual check at 5×, use the same hidden editor setup with `MR_TEST_AIRPORT_RESCUE=0,5.65,0,2` to hold the foam phase. Check the wing behind the hangar after three quarter-turns, the truck at the open door at 1.8 seconds and the closed bay at 14.7 seconds. Use `MR_TEST_OVERFLIGHT=5,1` for the light helicopter. The last number selects helicopter types 0 through 3.
 - Paint water, verify the saved tile values, capture audio data and reopen the saved map in the editor and game.
 - Confirm the Island brush converts water into land with the panel scaled to 140%.
 - Switch graphics, change resolution and check independent settings. Select Japanese, Simplified Chinese, Dutch, Greek and Italian during startup in both applications and check the File menu text.
-- Choose resolution and language through the in-window editor menu and exercise the classic zoom and speed buttons.
-- Check actual window resizing during pause and when choosing a resolution from the native menu.
+- Open Preferences through the German Options menu in both programs and both graphics modes. Apply and cancel changes to the resolution, toolbar scale and position, language, lot boundaries and graphics. Verify the Apple menu and the absence of Edit and View.
+- With the bottom toolbar enabled, check the saved floating position after an attempted drag, click tools in the game and editor, and check that the menu bar hides the balances. Confirm that the vertical layout shows them again.
+- Cycle through all five zoom levels at the map edge with the mouse wheel and the toolbar in modern mode. Check tile coverage at each level and exercise the classic zoom and speed buttons.
+- Check actual window resizing during pause and when choosing a resolution in Preferences.
 - Run `tests/native_menus.py` to verify native menus in all nine host languages, independently of the game language.
 - Check that both HTML guides contain all nine languages (11 game chapters and six editor chapters per language). Open the Japanese and Greek game handbooks and Italian editor handbook in WebKit at 130%, 70% and 160%. The locally prepared German OCR reader also rendered at 150%, and its German, English and French searches and history navigation passed.
 

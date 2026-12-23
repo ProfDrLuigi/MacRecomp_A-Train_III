@@ -110,15 +110,18 @@ int plat_get_language(void){return current_language;}
 static void store_display_settings(void){
     if(display_settings_enabled)plat_save_display_settings(selected_width,selected_height,zoom_level,smooth_zoom,fullscreen_selected,current_language,toolbar_anchor_x,toolbar_anchor_y,plat_get_simulation_speed(),plat_get_train_smoothing(),plat_get_modern_houses());
 }
-static int panel_percent=140,toolbar_percent=100;
+static int panel_percent=140,toolbar_percent=100,toolbar_bottom;
 int plat_panel_percent(void){return panel_percent;}
 int plat_toolbar_percent(void){return toolbar_percent;}
-void plat_set_ui_sizes(int panels,int toolbar){
+int plat_toolbar_bottom(void){return toolbar_bottom;}
+void plat_set_ui_sizes(int panels,int toolbar,int bottom){
+    toolbar_bottom=bottom!=0;
+    if(toolbar_bottom)toolbar_drag=0;
     panel_percent=panels>=100&&panels<=150?panels:140;
     toolbar_percent=toolbar>=100&&toolbar<=150?toolbar:100;
     presentation_pending=1;
     store_display_settings();
-    if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[ui] panels=%d toolbar=%d\n",panel_percent,toolbar_percent);
+    if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[ui] panels=%d toolbar=%d bottom=%d\n",panel_percent,toolbar_percent,toolbar_bottom);
 }
 void plat_set_modern_music(int enabled){
     mr_music_choose(enabled);
@@ -163,8 +166,8 @@ void plat_set_simulation_speed(int speed){
     store_display_settings();
 }
 void plat_toggle_lot_boundaries(void){
-    if(!modern_houses_selected)return;
     mr_lot_boundaries=!mr_lot_boundaries;
+    if(!mr_houses_enabled)mr_refresh_map();
     presentation_pending=1;store_display_settings();
 }
 void plat_set_modern_houses(int enabled){
@@ -369,7 +372,7 @@ int plat_open(const char *title, int scale){
         else fprintf(stderr,"Audio: %s\n",SDL_GetError());
     }
     start_ms = SDL_GetTicks();
-    plat_install_view_menu();
+    plat_install_native_menus();
     return (ren&&tex&&map_tex)?0:1;
 }
 
@@ -519,17 +522,38 @@ static void intro_rects(SDL_Rect *source,SDL_Rect *dest){
 
 #include "picture_art.inc"
 static int modern_toolbar(void){return plat_get_modern_houses()&&art_texture(2000)!=NULL;}
-static int toolbar_grip_height(void){return (int)((modern_toolbar()?15*toolbar_percent/100.:8)*ui_scale+0.5);}
+// In the bottom layout each original pair forms one column. The modern
+// game has an extra column for demolition and the property overlay.
+enum { DOCK_H=108, DOCK_STEP=78, DOCK_REPORT=150, DOCK_CONTROLS=210, DOCK_STATUS=260 };
+static int dock_reports_x(void){
+    int columns=(!mr_editor_mode&&modern_toolbar())?9:8;
+    return 8+columns*DOCK_STEP+8+8;
+}
+static int dock_controls_x(void){return dock_reports_x()+2*DOCK_REPORT+8;}
+static int dock_width(void){
+    return dock_controls_x()+DOCK_CONTROLS+8+(mr_editor_mode?0:8+DOCK_STATUS);
+}
+static SDL_Rect dock_region(SDL_Rect body,int x,int y,int w,int h){
+    return project_art((SDL_Rect){0,0,dock_width(),DOCK_H},body,(Rect){y,x,y+h,x+w});
+}
+static int toolbar_grip_height(void){return toolbar_bottom?0:(int)(((modern_toolbar()?15:8)*toolbar_percent/100.)*ui_scale+0.5);}
 static int toolbar_top(void){return (int)(20*ui_scale+0.5)+2+toolbar_grip_height();}
 static int toolbar_rect(SDL_Rect *source,SDL_Rect *dest){
     Rect b;
     if(!mr_toolbar_bounds(&b))return 0;
     *source=(SDL_Rect){b.left,b.top,b.right-b.left,b.bottom-b.top};
     if(source->w<=0||source->h<=0)return 0;
-    double scale=ui_scale;
+    if(toolbar_bottom){
+        // The entire bottom edge is reserved, even when the height is
+        // capped on a wide display. Never touch the saved floating anchor.
+        int h=(int)lround(fmin(window_height*.20,
+            (double)window_width*DOCK_H/dock_width()*toolbar_percent/100.));
+        *dest=(SDL_Rect){0,window_height-h,window_width,h};
+        return h>0;
+    }
+    double scale=ui_scale*toolbar_percent/100.;
     int top=toolbar_top();
     int modern=modern_toolbar();
-    if(modern)scale*=toolbar_percent/100.;
     int width=modern?105:source->w,height=modern?375:source->h+18;
     if(!mr_editor_mode)height+=modern?44:18;
     scale=fmin(scale,fmin((window_height-top)/(double)height,window_width/(double)width));
@@ -542,6 +566,10 @@ static int toolbar_rect(SDL_Rect *source,SDL_Rect *dest){
     if(y+h>window_height)y=window_height-h;
     *dest=(SDL_Rect){x,y,w,h};
     return w>0&&h>0;
+}
+static int map_floor(void){
+    SDL_Rect src,body;
+    return toolbar_bottom&&toolbar_rect(&src,&body)?body.y:window_height;
 }
 static SDL_Rect toolbar_grip(SDL_Rect body){
     int h=toolbar_grip_height();
@@ -576,7 +604,10 @@ static int status_rect(SDL_Rect *source,SDL_Rect *dest){
     *source=(SDL_Rect){status_bounds.left,status_bounds.top,status_bounds.right-status_bounds.left,status_bounds.bottom-status_bounds.top};
     SDL_Rect ts,td;int x=0;
     int w=(int)(source->w*ui_scale+0.5),h=(int)(source->h*ui_scale+0.5);
-    if(toolbar_rect(&ts,&td)&&td.x<w&&td.y+td.h>window_height-h)x=td.x+td.w+4;
+    if(toolbar_rect(&ts,&td)){
+        if(toolbar_bottom)return 0; // the dock contains the game clock
+        if(td.x<w&&td.y+td.h>window_height-h)x=td.x+td.w+4;
+    }
     if(x+w>window_width)x=window_width-w;
     if(x<0)x=0;
     *dest=(SDL_Rect){x,window_height-h,w,h};
@@ -600,6 +631,10 @@ static void end_ride(void){
     ride_id=ride_offer=-1;ride_map=(SDL_Rect){0};ride_dx=ride_dy=0;
 }
 #include "satellite_layout.inc"
+enum { PREF_W=444, PREF_H=246 };
+static int preferences_shape(SDL_Rect src,uint32_t owner){
+    return src.w==261&&src.h==(mr_editor_mode?130:141)&&dlg_count(owner)==6;
+}
 static int overlay_rects(const MRWindowOverlay *window,SDL_Rect *source,SDL_Rect *dest){
     Rect b=window->box;
     *source=(SDL_Rect){b.left,b.top,b.right-b.left,b.bottom-b.top};
@@ -608,22 +643,29 @@ static int overlay_rects(const MRWindowOverlay *window,SDL_Rect *source,SDL_Rect
     if(sat_layout(window,&sat)){*dest=sat.outer;return 1;}
     int top=(int)(20*ui_scale+0.5)+2;
     SDL_Rect ts,td;
-    int beside=window->floating&&toolbar_rect(&ts,&td);
+    int beside=window->floating&&!toolbar_bottom&&toolbar_rect(&ts,&td);
     int gap=(int)(12*ui_scale+0.5);
+    int bottom=window->floating&&toolbar_bottom?map_floor()-gap:window_height;
     int left_space=beside?td.x-gap:0,right_space=beside?window_width-td.x-td.w-gap:window_width;
     // Keep satellite sizing independent. Use one scale for painting and
     // hit-testing and cap it to the free area on small displays.
-    double scale=ui_scale*(mr_houses_enabled&&!window->satellite?panel_percent/100.:1.);
-    int preferred_width=(int)(source->w*scale+0.5);
+    double scale=ui_scale*(window->satellite?1.:panel_percent/100.);
+    SDL_Rect layout=*source;
+    if(preferences_shape(layout,window->owner)){layout.w=PREF_W;layout.h=PREF_H;}
+    int preferred_width=(int)(layout.w*scale+0.5);
     int on_left=beside&&right_space<preferred_width&&left_space>right_space;
     int available=on_left?left_space:right_space;
-    if(available/(double)source->w<scale)scale=available/(double)source->w;
-    if((window_height-top)/(double)source->h<scale)scale=(window_height-top)/(double)source->h;
+    if(available/(double)layout.w<scale)scale=available/(double)layout.w;
+    scale=fmin(scale,(bottom-top)/(double)layout.h);
     if(scale<=0)return 0;
-    int w=(int)(source->w*scale+0.5),h=(int)(source->h*scale+0.5);
+    int w=(int)(layout.w*scale+0.5),h=(int)(layout.h*scale+0.5);
     int x=beside?(on_left?td.x-gap-w:td.x+td.w+gap):(window_width-w)/2;
-    int y=beside?td.y:(window_height-h)/2;
-    if(y<top)y=top;if(y+h>window_height)y=window_height-h;
+    int y=beside?td.y:(bottom-h)/2;
+    if(window->floating&&toolbar_bottom){
+        x=SDL_min(gap,window_width-w);
+        y=bottom-h;
+    }
+    if(y<top)y=top;if(y+h>bottom)y=bottom-h;
     *dest=(SDL_Rect){x,y,w,h};
     return w>0&&h>0;
 }
@@ -641,15 +683,31 @@ static SDL_Rect panel_region(SDL_Rect body,int x,int y,int w,int h){
     if(!mr_editor_mode&&y>=DOZER_TOP)y+=DOZER_HEIGHT;
     return toolbar_region(body,x,y,w,h);
 }
+static SDL_Rect dock_icon(SDL_Rect body,int i){
+    int col=i/2;
+    return dock_region(body,8+col*DOCK_STEP+(col>=3?8:0),7+(i%2)*48,DOCK_STEP-2,46);
+}
 static SDL_Rect site_button(SDL_Rect body,int right){
+    if(toolbar_bottom)return dock_icon(body,16+right);
     return toolbar_region(body,right?290:35,DOZER_TOP+5,250,124);
 }
-static SDL_Rect icon_region(SDL_Rect body,int i){
+static SDL_Rect icon_art(int i){
     static const int top[]={91,244,392,539,672,802,932,1061};
     static const int height[]={144,141,139,125,125,122,121,134};
-    return panel_region(body,(i%2)?290:35,top[i/2],250,height[i/2]);
+    return (SDL_Rect){(i%2)?290:35,top[i/2],250,height[i/2]};
+}
+static SDL_Rect icon_region(SDL_Rect body,int i){
+    if(toolbar_bottom)return dock_icon(body,i);
+    SDL_Rect a=icon_art(i);
+    return panel_region(body,a.x,a.y,a.w,a.h);
 }
 static SDL_Rect report_region(SDL_Rect body,int i){
+    if(toolbar_bottom){
+        // The Macintosh edition supplies seven commands. The last row
+        // spans both columns instead of leaving a false eighth button.
+        return dock_region(body,dock_reports_x()+i/4*DOCK_REPORT,7+i%4*24,
+                           (i==3?2:1)*DOCK_REPORT-2,22);
+    }
     return panel_region(body,30,1230+107*i,514,97);
 }
 static SDL_Rect toolbar_item(SDL_Rect body,int i){
@@ -660,12 +718,15 @@ static int zoom_delta(SDL_Rect z,int x){
     return dx<140?-1:dx>=370?1:0;
 }
 static SDL_Rect zoom_region(SDL_Rect body){
+    if(toolbar_bottom)return dock_region(body,dock_controls_x(),mr_editor_mode?31:7,
+                                        DOCK_CONTROLS-(modern_toolbar()?48:0),46);
     if(modern_toolbar())return panel_region(body,32,1979,396,98);
-    int h=(int)(18*ui_scale+0.5);
+    int h=(int)(18*ui_scale*toolbar_percent/100.+0.5);
     return (SDL_Rect){body.x,body.y+body.h-(mr_editor_mode?1:2)*h,body.w,h};
 }
 static SDL_Rect speed_region(SDL_Rect body){
     if(mr_editor_mode)return (SDL_Rect){0};
+    if(toolbar_bottom)return dock_region(body,dock_controls_x(),55,DOCK_CONTROLS,46);
     if(modern_toolbar())return panel_region(body,32,2089,510,98);
     SDL_Rect z=zoom_region(body);z.y+=z.h;return z;
 }
@@ -679,7 +740,7 @@ static SDL_Rect classic_area(SDL_Rect body){
 static int map_coordinates(SDL_Rect src,SDL_Rect dest,int *x,int *y);
 static int toolbar_input(SDL_Rect src,SDL_Rect body,int *x,int *y){
     if(!inside_rect(body,*x,*y))return 0;
-    if(!modern_toolbar()){
+    if(!modern_toolbar()&&!toolbar_bottom){
         if(map_coordinates(src,classic_area(body),x,y))return 1;
     }else{
         for(int i=0;i<23;i++){
@@ -692,11 +753,198 @@ static int toolbar_input(SDL_Rect src,SDL_Rect body,int *x,int *y){
     }
     *x=*y=-1;return 1;
 }
-static SDL_Rect turn_region(SDL_Rect body){return panel_region(body,438,1979,104,98);}
-/* One flyover at a time. Position is stored in map units so moving the
- * camera never drags the aircraft with it. Draw above the trains, below UI. */
-extern const unsigned char *mr_render_flyer(int,double,double,double,int);
-static SDL_Texture *air_texture;
+static SDL_Rect turn_region(SDL_Rect body){
+    if(toolbar_bottom)return dock_region(body,dock_controls_x()+DOCK_CONTROLS-46,mr_editor_mode?31:7,46,46);
+    return panel_region(body,438,1979,104,98);
+}
+// Project ground tracks first, then apply height in screen space. Both
+// scheduled flights and passing wildlife follow the rotating map camera.
+#include "airport_flight.inc"
+extern const unsigned char *mr_render_flyer(int,double,double,double,int,double,double,int);
+static SDL_Texture *air_texture,*rescue_texture;
+static double bay_time=-1.;
+static int responding_bay=-1;
+extern const unsigned char *mr_render_tower(double seconds,int night);
+static SDL_Texture *air_layer(int pixels){
+    SDL_Texture *layer=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,pixels,pixels);
+    if(!layer)return NULL;
+    SDL_SetTextureScaleMode(layer,SDL_ScaleModeLinear);
+    SDL_SetTextureBlendMode(layer,SDL_ComposeCustomBlendMode(
+        SDL_BLENDFACTOR_ONE,SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,SDL_BLENDOPERATION_ADD,
+        SDL_BLENDFACTOR_ONE,SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,SDL_BLENDOPERATION_ADD));
+    return layer;
+}
+static int prepare_air_texture(void){
+    if(!air_texture)air_texture=air_layer(256);
+    return air_texture!=NULL;
+}
+void mr_tower_roof(int left,int top){
+    if(!prepare_air_texture())return;
+    const unsigned char *pixels=mr_render_tower(mr_scene_ticks()*.001,mr_rail_light_level()>100);
+    if(!pixels||SDL_UpdateTexture(air_texture,NULL,pixels,1024))return;
+    SDL_SetTextureAlphaMod(air_texture,255);
+    SDL_SetTextureColorMod(air_texture,255,255,255);
+    float sx=(float)window_width/view_area.w,sy=(float)window_height/view_area.h;
+    SDL_FRect b={left*sx,(top-8)*sy,32*sx,32*sy};
+    mr_map_copy(ren,air_texture,NULL,&b);
+}
+void mr_airport_bay(int left,int top,int cell){
+    if(!prepare_air_texture())return;
+    double t=cell==responding_bay?bay_time:-1.;
+    const unsigned char *pixels=mr_render_firehouse(mr_map_turn,mr_rail_light_level()>100,t);
+    if(!pixels||SDL_UpdateTexture(air_texture,NULL,pixels,1024))return;
+    SDL_SetTextureAlphaMod(air_texture,255);
+    SDL_SetTextureColorMod(air_texture,255,255,255);
+    float sx=(float)window_width/view_area.w,sy=(float)window_height/view_area.h;
+    SDL_FRect b={left*sx,(top-15)*sy,32*sx,32*sy};
+    mr_map_copy(ren,air_texture,NULL,&b);
+}
+static SDL_Point map_centre(void){
+    int x=content_bounds.left+(32-(int16_t)m68k_r16(mr_editor_mode?0xfa09e:0xfab2c))*32;
+    int y=content_bounds.top+(56-(int16_t)m68k_r16(mr_editor_mode?0xfa09c:0xfab2a))*8;
+    return (SDL_Point){x,y};
+}
+static void draw_flyer(int kind,double x,double y,double vx,double vy,int turn,
+                       double altitude,double t,double gear,double pitch,int side,double response,int variant){
+    for(int k=0;k<((mr_map_turn-turn+4)%4);k++){
+        double old=x;x=-y;y=old;old=vx;vx=-vy;vy=old;
+    }
+    int night=mr_rail_light_level()>100;
+    SDL_Point centre=map_centre();
+    x+=centre.x-view_area.x;
+    y=y*.5+centre.y-view_area.y-altitude;
+    double dx=altitude*5/13,dy=altitude;
+    // A fire engine on the taxiway can still be visible with the jet off screen.
+    int responding=side&&response>=-6.&&response<RESCUE_DURATION;
+    int margin=responding?RESCUE_RADIUS:22;
+    if(x+dx< -margin||y+dy< -margin||x>view_area.w+margin||y>view_area.h+margin)return;
+    if(!prepare_air_texture())return;
+    double len=hypot(vx,vy);
+    const unsigned char *pixels=mr_render_flyer(kind,vx/len,vy/len,t,night,pitch,gear,variant);
+    if(!pixels||SDL_UpdateTexture(air_texture,NULL,pixels,1024))return;
+    float sx=(float)window_width/view_area.w,sy=(float)window_height/view_area.h;
+    int high=kind==3||kind==4;
+    double radius=16*(high?1/(1+.0045*fmax(0.,altitude-13)):1);
+    SDL_FRect b={(x-radius)*sx,(y-radius)*sy,2*radius*sx,2*radius*sy};
+    int shade=mr_rail_light_level();
+    double shadow_alpha=kind==3?15.:23.;
+    if(high)shadow_alpha+=48.*exp(-altitude/12.);
+    if(shade<220&&x+dx<view_area.w+20&&y+dy<view_area.h+20){
+        SDL_SetTextureColorMod(air_texture,0,0,0);
+        // High aircraft cast a faint, diffuse shadow. Keep the low-altitude
+        // rotorcraft and bird shadows as sharp as before.
+        int taps=high?1:0;
+        double blur=high?altitude*.015:0;
+        for(int i=-taps;i<=taps;i++)for(int j=-taps;j<=taps;j++){
+            int weight=high?(i?1:2)*(j?1:2):1;
+            int opacity=(int)lround((high?shadow_alpha/16.:43.)*weight*(220-shade)/220.);
+            if(!opacity)continue;
+            SDL_FRect shadow=b;shadow.x+=sx*(dx+i*blur);shadow.y+=sy*(dy+j*blur);
+            SDL_SetTextureAlphaMod(air_texture,opacity);
+            mr_map_copy(ren,air_texture,NULL,&shadow);
+        }
+    }
+    SDL_SetTextureAlphaMod(air_texture,255);
+    SDL_SetTextureColorMod(air_texture,255-shade*134/255,255-shade*118/255,255-shade*73/255);
+    mr_map_copy(ren,air_texture,NULL,&b);
+    if(responding){
+        if(!rescue_texture)rescue_texture=air_layer(RESCUE_PIXELS);
+        if(!rescue_texture)return;
+        pixels=mr_render_rescue(vx/len,vy/len,t,pitch,night,side,response);
+        if(!pixels||SDL_UpdateTexture(rescue_texture,NULL,pixels,4*RESCUE_PIXELS))return;
+        double extent=radius*RESCUE_RADIUS/16.;
+        SDL_FRect scene={(x-extent)*sx,(y-extent)*sy,2*extent*sx,2*extent*sy};
+        mr_map_copy(ren,rescue_texture,NULL,&scene);
+    }
+}
+// Update once per frame. Drawing may replay a frame and can occur on
+// either side of the airport facades, depending on the camera angle.
+static AirportFlight runway_plane;
+static int runway_visible,runway_paint;
+static double runway_time;
+static void prepare_runway_flight(void){
+    runway_visible=0;
+    static int runway=-1,flight,first_turn,rescue_in,phase;
+    static unsigned first_paint;
+    const char *test_rescue=getenv("MR_TEST_HIDDEN_WINDOW")?getenv("MR_TEST_AIRPORT_RESCUE"):NULL;
+    static Uint64 arrival,check;
+    bay_time=-1.;responding_bay=-1;
+    if(!modern_toolbar()||!mr_houses_enabled||!game_presentation){
+        runway=-1;check=0;return;
+    }
+    Uint64 now=mr_scene_ticks();
+    if(runway>=0||now>=check){
+        int cell=runway_start(mr_track_map(),runway);
+        check=now+250; // Avoid scanning an empty map every frame.
+        if(cell!=runway){
+            runway=cell;arrival=now;flight=0;phase=-1;
+            first_paint=(unsigned)(SDL_GetPerformanceCounter()>>9)%JET_PAINTS;
+            rescue_in=test_rescue?0:(int)((SDL_GetPerformanceCounter()>>8)%10);
+            first_turn=(SDL_GetPerformanceCounter()>>8)&1;
+            if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[airport] runway=%d scene=%llu\n",cell,(unsigned long long)now);
+        }
+    }
+    if(runway>=0&&now>=arrival){
+        // Each pair gets one straight departure and one turnaround, in
+        // random order. Decide only once, independent of camera or FPS.
+        int turn_back=first_turn^(flight&1);
+        AirportFlight plane;
+        double elapsed=(now-arrival)*.001;
+        int rescue=rescue_in==0;
+        int kind=rescue?3:3+(flight&1);
+        // A complete rotation visits every paint scheme on both aircraft
+        // sizes. Neither camera changes nor the ground stop changes paint.
+        int paint=(first_paint+flight*3u)%JET_PAINTS;
+        if(test_rescue&&rescue){
+            // Isolated runtime tests can start on final approach.
+            double rate=1.,start=-4.;
+            sscanf(test_rescue,"%lf,%lf,%d,%d",&rate,&start,&turn_back,&paint);
+            airport_flight(runway,0,turn_back,kind,1,&plane);
+            elapsed=elapsed*rate+start-plane.response;
+        }
+        if(airport_flight(runway,elapsed,turn_back,kind,rescue,&plane)){
+            if(rescue&&plane.response>=0&&plane.response<BAY_CLOSED){
+                // The firehouse is one tile off the midfield taxiway.
+                int apron=runway;
+                for(int i=0;i<4;i++)apron=mr_next_cell(apron,5);
+                responding_bay=mr_next_cell(apron,7);
+                bay_time=plane.response;
+            }
+            if(rescue&&getenv("MR_VIEW_TRACE")){
+                double s=plane.response;
+                int current=s<0?0:s<FOAM_START?1:s<FIRE_OUT?2:s<BAY_CLOSED?3:s<RESCUE_DURATION?4:plane.height<.1?5:6;
+                if(current!=phase){
+                    static const char *const names[]={"approach","dispatch","foam","extinguished","clear","ready","airborne"};
+                    fprintf(stderr,"[airport] rescue=%s seconds=%.2f altitude=%.1f\n",names[current],s,plane.height);
+                    phase=current;
+                }
+            }
+            runway_visible=1;
+            runway_plane=plane;runway_time=elapsed;runway_paint=paint;
+        }else{
+            if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[airport] departure=%s\n",turn_back?"turn":"straight");
+            if(rescue)rescue_in=next_rescue();
+            rescue_in--;phase=-1;
+            flight++;
+            if(!(flight&1))first_turn=(SDL_GetPerformanceCounter()>>8)&1;
+            arrival=now+16000;
+        }
+    }
+
+}
+
+void mr_runway_flight(int behind){
+    if(!runway_visible)return;
+    AirportFlight plane=runway_plane;
+    // At 180 and 270 degrees the terminal lies between the camera and
+    // runway. Use the actual roof pixels to hide the far wing and foam.
+    int obscured=mr_map_turn>=2&&plane.height<12.;
+    if(behind!=obscured)return;
+    double clearance=plane.kind==3?2.25:1.55;
+    draw_flyer(plane.kind,plane.x,plane.y,plane.vx,plane.vy,0,
+               plane.height+clearance,runway_time,plane.gear,plane.pitch,
+               plane.fire_side,plane.response,runway_paint);
+}
 static void air_traffic(void){
     static struct {
         Uint64 next,started;
@@ -704,7 +952,9 @@ static void air_traffic(void){
         int kind,turn,active;
         double x,y,reach,sign,slope,altitude;
     } air;
-    if(!modern_toolbar()||!mr_houses_enabled||!game_presentation){air.active=0;air.next=0;return;}
+    if(!modern_toolbar()||!mr_houses_enabled||!game_presentation){
+        air.active=0;air.next=0;return;
+    }
     Uint64 now=mr_scene_ticks();
     const char *test=getenv("MR_TEST_HIDDEN_WINDOW")?getenv("MR_TEST_OVERFLIGHT"):NULL;
     const char *crossing=test?getenv("MR_TEST_CROSSING"):NULL;
@@ -713,8 +963,8 @@ static void air_traffic(void){
         air.next=now+18000+air.seed%16000;
     }
     int night=mr_rail_light_level()>100;
-    double px=content_bounds.left+(32-(int16_t)m68k_r16((mr_editor_mode?0xfa09e:0xfab2c)))*32;
-    double py=content_bounds.top+(56-(int16_t)m68k_r16((mr_editor_mode?0xfa09c:0xfab2a)))*8;
+    SDL_Point centre=map_centre();
+    int px=centre.x,py=centre.y;
     if(!air.active){
         if((!test||crossing)&&now<air.next&&(!crossing||air.started))return;
         air.seed=1664525u*air.seed+1013904223u;
@@ -759,53 +1009,16 @@ static void air_traffic(void){
     double sway=air.kind<3?19:air.kind==5?7:1;
     double x=air.x+u,y=air.y+air.slope*u+sway*sin(u*.023);
     double vx=air.sign,vy=air.sign*(air.slope+.023*sway*cos(u*.023));
-    for(int k=0;k<((mr_map_turn-air.turn+4)%4);k++){
-        double old=x;x=-y;y=old;old=vx;vx=-vy;vy=old;
-    }
-    x+=px-view_area.x;y=y*.5+py-view_area.y-air.altitude;
-    double dx=air.altitude*5/13,dy=air.altitude;
-    if(x+dx< -22||y+dy< -22||x>view_area.w+22||y>view_area.h+22)return;
-    if(!air_texture){
-        air_texture=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,256,256);
-        if(!air_texture)return;
-        SDL_SetTextureScaleMode(air_texture,SDL_ScaleModeLinear);
-        SDL_SetTextureBlendMode(air_texture,SDL_ComposeCustomBlendMode(
-            SDL_BLENDFACTOR_ONE,SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,SDL_BLENDOPERATION_ADD,
-            SDL_BLENDFACTOR_ONE,SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,SDL_BLENDOPERATION_ADD));
-    }
-    double len=hypot(vx,vy);
-    const unsigned char *pixels=mr_render_flyer(air.kind,vx/len,vy/len,t,night);
-    if(!pixels||SDL_UpdateTexture(air_texture,NULL,pixels,1024))return;
-    float sx=(float)window_width/view_area.w,sy=(float)window_height/view_area.h;
-    int high=air.kind==3||air.kind==4;
-    double radius=16*(high?1/(1+.0045*(air.altitude-13)):1);
-    SDL_FRect b={(x-radius)*sx,(y-radius)*sy,2*radius*sx,2*radius*sy};
-    int shade=mr_rail_light_level();
-    if(shade<220&&x+dx<view_area.w+20&&y+dy<view_area.h+20){
-        SDL_SetTextureColorMod(air_texture,0,0,0);
-        // High aircraft cast a faint, diffuse shadow. Keep the low-altitude
-        // rotorcraft and bird shadows as sharp as before.
-        int taps=high?1:0;
-        double blur=high?air.altitude*.015:0;
-        for(int i=-taps;i<=taps;i++)for(int j=-taps;j<=taps;j++){
-            int weight=high?(i?1:2)*(j?1:2):1;
-            int opacity=(int)lround((high?(air.kind==3?15.:23.)/16.:43.)*weight*(220-shade)/220.);
-            if(!opacity)continue;
-            SDL_FRect shadow=b;shadow.x+=sx*(dx+i*blur);shadow.y+=sy*(dy+j*blur);
-            SDL_SetTextureAlphaMod(air_texture,opacity);
-            mr_map_copy(ren,air_texture,NULL,&shadow);
-        }
-    }
-    SDL_SetTextureAlphaMod(air_texture,255);
-    SDL_SetTextureColorMod(air_texture,255-shade*134/255,255-shade*118/255,255-shade*73/255);
-    mr_map_copy(ren,air_texture,NULL,&b);
+    unsigned variant=air.seed>>17;
+    if(test&&strchr(test,','))variant=atoi(strchr(test,',')+1);
+    draw_flyer(air.kind,x,y,vx,vy,air.turn,air.altitude,t,0.,0.,0,0.,variant);
 }
 static void turn_view(void){
     if(!modern_toolbar()||!mr_houses_enabled||!mr_map_frame_ready())return;
     // Rotate around the map centre. Keep the point in the middle of
     // the viewport fixed unless it would expose the outside of the map.
-    int px=content_bounds.left+(32-(int16_t)m68k_r16((mr_editor_mode?0xfa09e:0xfab2c)))*32;
-    int py=content_bounds.top+(56-(int16_t)m68k_r16((mr_editor_mode?0xfa09c:0xfab2a)))*8;
+    SDL_Point centre=map_centre();
+    int px=centre.x,py=centre.y;
     static int anchor_x,anchor_y,last_x,last_y,last_zoom,last_px,last_py;
     if(!mr_map_turn||view_area.x!=last_x||view_area.y!=last_y||last_zoom!=zoom_level||px!=last_px||py!=last_py){
         anchor_x=view_area.x+view_area.w/2-px;
@@ -827,7 +1040,7 @@ static void draw_turn_button(SDL_Rect body){
     SDL_Rect inner={b.x+1,b.y+1,b.w-2,b.h-2};
     SDL_SetRenderDrawColor(ren,2,76,76,255);SDL_RenderFillRect(ren,&inner);
     SDL_SetRenderDrawColor(ren,51,157,150,255);SDL_RenderDrawRect(ren,&inner);
-    float cx=b.x+.5f*b.w,cy=b.y+.51f*b.h,r=.302f*b.h;
+    float cx=b.x+.5f*b.w,cy=b.y+.51f*b.h,r=.302f*SDL_min(b.w,b.h);
     SDL_Vertex v[40*6+3];int count=0;
     SDL_Color gold={255,210,72,255};
     for(int i=0;i<40;i++){
@@ -842,7 +1055,7 @@ static void draw_turn_button(SDL_Rect body){
     v[count++]=(SDL_Vertex){{cx+1.02f*r,cy-.18f*r},gold,{0,0}};
     v[count++]=(SDL_Vertex){{cx+1.03f*r,cy-1.10f*r},gold,{0,0}};
     SDL_RenderGeometry(ren,NULL,v,count,NULL,0);
-    int s=b.h/8;
+    int s=SDL_min(b.w,b.h)/8;
     SDL_Rect dot={(int)(cx+r*.31f*((int[]){0,1,0,-1})[mr_map_turn])-s/2,
                   (int)(cy+r*.31f*((int[]){-1,0,1,0})[mr_map_turn])-s/2,s,s};
     SDL_SetRenderDrawColor(ren,255,243,210,255);SDL_RenderFillRect(ren,&dot);
@@ -850,7 +1063,6 @@ static void draw_turn_button(SDL_Rect body){
 static int toolbar_control(int x,int y){
     SDL_Rect src,body;Rect popup;
     if(!game_presentation||mr_menu_popup_bounds(&popup)||!toolbar_rect(&src,&body))return 0;
-    if(modern_toolbar()&&!art_texture(2000+zoom_level))return 0;
     SDL_Rect z=zoom_region(body);
     int turn=modern_toolbar()&&inside_rect(turn_region(body),x,y);
     SDL_Rect speed=speed_region(body);
@@ -900,6 +1112,7 @@ static void draw_toolbar_grip(SDL_Rect body){
     SDL_RenderDrawLine(ren,x,y+1,x+line,y+1);
 }
 static int start_toolbar_drag(int x,int y){
+    if(toolbar_bottom)return 0;
     SDL_Rect source,body;Rect popup;
     if(!game_presentation||modal_pan||mr_menu_popup_bounds(&popup)||!toolbar_rect(&source,&body)||!inside_rect(toolbar_grip(body),x,y))return 0;
     toolbar_drag=1;toolbar_drag_x=x-body.x;toolbar_drag_y=y-body.y;
@@ -1130,7 +1343,7 @@ static const char *ui_choice(const char *const names[]){
 }
 static void draw_funds(SDL_Rect menu,MRMenuPalette colors,double sx,double sy){
     int room=window_width-menu.w-menu.h/2;
-    if(mr_editor_mode||room<menu.h*3||!game_presentation||!mr_track_map())return;
+    if(mr_editor_mode||room<menu.h*3||!game_presentation||!mr_track_map()||map_floor()<window_height)return;
     static const char *names[][2]={{"Company assets","Cash"},{"Firmenverm\232gen","Bargeld"},
         {"Actifs","Liquidit\216s"},{"Activos","Efectivo"}};
     char assets[32],cash[32],text[128];
@@ -1390,21 +1603,26 @@ static void draw_classic_controls(SDL_Rect row,int zoom,const char *label){
         classic_control_button(inset(box,1),plus,enabled);
     }
 }
-static void draw_speed_control(SDL_Rect body){
-    SDL_Rect row=speed_region(body);
-    if(!row.h)return;
+// Render the zoom value as text at the final size. A pre-rendered
+// strip would scale the digits independently in X and Y.
+static void draw_toolbar_control(SDL_Rect row,int zoom){
+    if(row.w<5||row.h<2)return;
     char label[48];
-    snprintf(label,sizeof label,"%s %d",sat_string("Speed:"),simulation_speed);
+    if(zoom)snprintf(label,sizeof label,"%dx",zoom_level);
+    else snprintf(label,sizeof label,"%s %d",sat_string("Speed:"),simulation_speed);
     if(!modern_toolbar()){
-        draw_classic_controls(row,0,label);
+        draw_classic_controls(row,zoom,label);
         return;
     }
     fill_art(row,0x073135);
-    int w=row.w/5;
-    sat_caption((SDL_Rect){row.x+w+2,row.y+row.h/10,row.w-2*w-4,row.h*4/5},label,MR_TEXT_CENTER,CREAM);
+    int w=zoom?row.w*140/510:row.w/5;
+    int space=row.w-2*w;
+    int h=SDL_min((row.h*2+1)/3,zoom?space*3/4:space/4);
+    SDL_Rect caption={row.x+w+2,row.y+(row.h-h)/2,space-4,h};
+    sat_caption(caption,label,MR_TEXT_CENTER,CREAM);
     for(int plus=0;plus<2;plus++){
-        SDL_Rect b=speed_button(row,plus);
-        int enabled=plus?simulation_speed<10:simulation_speed>0;
+        SDL_Rect b={row.x+(plus?row.w-w:0),row.y,w,row.h};
+        int enabled=zoom?(plus?zoom_level<5:zoom_level>1):(plus?simulation_speed<10:simulation_speed>0);
         well(b,enabled?PRIMARY:DISABLED);
         int s=(int)fmin(b.h,b.w)/4,t=s/2+1;
         int x=b.x+b.w/2,y=b.y+b.h/2;
@@ -1416,6 +1634,7 @@ static void draw_speed_control(SDL_Rect body){
 static int mouse_over_ui(int x,int y);
 #include "train_ride.inc"
 #include "toolbar_hints.inc"
+#include "bottom_toolbar.inc"
 // Name the actual operation before the click. In particular a vacant
 // company lot can look identical to ordinary grass after track removal.
 static void draw_dozer_hint(void){
@@ -1435,7 +1654,7 @@ static void draw_dozer_hint(void){
     int h=(int)(22*ui_scale),w=(int)((14+6.6*mr_text_columns(label))*ui_scale);
     SDL_Rect box={x+h/2,y+h,w,h};
     if(box.x+w>window_width)box.x=x-w-h/2;
-    if(box.y+h>window_height)box.y=y-h-h/2;
+    if(box.y+h>map_floor())box.y=y-h-h/2;
     well(box,TEAL);
     sat_caption(inset(box,h/6),label,MR_TEXT_CENTER,action==MR_DOZE_LAND?GOLD:CREAM);
 }
@@ -1484,6 +1703,15 @@ static void update_toolbar_selection(uint32_t *frame){
         neutral_toolbar=malloc((size_t)width*height*sizeof *neutral_toolbar);
         if(!neutral_toolbar)return;
         for(int y=0;y<height;y++)memcpy(neutral_toolbar+(size_t)y*width,frame+(size_t)(b.top+y)*QD_W+b.left,(size_t)width*4);
+    }
+    // A Macintosh dialog can cover part of the original toolbar even
+    // though its host layout is centered elsewhere. Restore only that overlap.
+    Rect overlap;
+    if(neutral_toolbar&&mr_modal_bounds(&modal)&&rect_sect(&modal,&b,&overlap)){
+        for(int y=overlap.top;y<overlap.bottom&&y<bottom;y++)
+            memcpy(frame+(size_t)y*QD_W+overlap.left,
+                   neutral_toolbar+(size_t)(y-b.top)*width+overlap.left-b.left,
+                   (size_t)(overlap.right-overlap.left)*sizeof *frame);
     }
     if(!neutral_toolbar||!toolbar_selection_closed||open)return;
     int left=width,top=height,right=0,lower=0,changed=0;
@@ -1688,22 +1916,24 @@ static int upload_region(SDL_Texture *t,const uint32_t *frame,SDL_Rect rect){
     return SDL_UpdateTexture(t,&a,frame+a.y*QD_W+a.x,QD_W*sizeof *frame);
 }
 static int map_layers(void){
+    prepare_runway_flight();
     SDL_FRect screen={0,0,window_width,window_height};
     SDL_SetTextureScaleMode(map_tex,smooth_zoom?SDL_ScaleModeLinear:SDL_ScaleModeNearest);
     if(mr_map_copy(ren,map_tex,&view_area,&screen)!=0)return 0;
-    mr_houses_render(ren,&view_area,map_composed,1);
+    if(!mr_houses_render(ren,&view_area,map_composed,1))return 0;
     mr_train_lights(ren,&view_area,1);
     if(!mr_train_motion_render(ren,&view_area,smooth_zoom)){
         /* A renderer allocation failure must not make trains disappear. */
         mr_map_frame(composed,map_composed);
         if(SDL_UpdateTexture(map_tex,NULL,map_composed,QD_W*(int)sizeof *map_composed)!=0||
            mr_map_copy(ren,map_tex,&view_area,&screen)!=0)return 0;
-        mr_houses_render(ren,&view_area,map_composed,0);
+        if(!mr_houses_render(ren,&view_area,map_composed,0))return 0;
     }
     mr_train_lights(ren,&view_area,0);
     if(mr_houses_enabled)mr_buffer_foreground(ren,&view_area,
         content_bounds.left-(int16_t)m68k_r16((mr_editor_mode?0xfa09e:0xfab2c))*32,
         content_bounds.top-(int16_t)m68k_r16((mr_editor_mode?0xfa09c:0xfab2a))*8);
+    mr_runway_flight(0);
     draw_company_lots();
     draw_track_guide();
     air_traffic();
@@ -1763,7 +1993,9 @@ void plat_present(void){
         if(getenv("MR_NIGHT_CAPTURE"))night_capture(mr_train_motion_preview(map_composed),now,1);
         SDL_Rect map_upload={view_area.x-1,view_area.y-1,view_area.w+2,view_area.h+2};
         if(upload_region(map_tex,map_composed,map_upload))return;
-        if(!draw_map_layers())return;
+        // Never present QuickDraw silhouettes alone. Retain the last
+        // complete Metal frame while the requested zoom is being prepared.
+        if(!draw_map_layers()){presentation_pending=1;return;}
         SDL_SetTextureScaleMode(tex,SDL_ScaleModeNearest);
         MRWindowOverlay windows[64];int n=mr_window_overlays(windows,64);
         SDL_Rect ss,sd,toolbar_source,toolbar_dest;
@@ -1778,7 +2010,8 @@ void plat_present(void){
         }
         if(toolbar_rect(&toolbar_source,&toolbar_dest)){
             SDL_Rect z=zoom_region(toolbar_dest);
-            if(modern_toolbar()){
+            if(toolbar_bottom)draw_bottom_toolbar(toolbar_dest);
+            else if(modern_toolbar()){
                 toolbar_background(toolbar_dest);
                 for(int i=0;!dozer_active&&i<16;i++){
                     Rect button;
@@ -1795,15 +2028,9 @@ void plat_present(void){
                 SDL_RenderCopy(ren,tex,&toolbar_source,&classic);
                 draw_toolbar_labels(toolbar_source,classic);
             }
-            if(modern_toolbar()){
-                SDL_Texture *controls=art_texture(2000+zoom_level);
-                if(controls)SDL_RenderCopy(ren,controls,NULL,&z);
-                draw_turn_button(toolbar_dest);
-            }else{
-                char label[16];snprintf(label,sizeof label,"%dx",zoom_level);
-                draw_classic_controls(z,1,label);
-            }
-            draw_speed_control(toolbar_dest);
+            draw_toolbar_control(z,1);
+            if(modern_toolbar())draw_turn_button(toolbar_dest);
+            draw_toolbar_control(speed_region(toolbar_dest),0);
         }
         if(status_rect(&ss,&sd)){
             SDL_RenderCopy(ren,tex,&ss,&sd);
@@ -1814,7 +2041,7 @@ void plat_present(void){
             if(overlay_rects(&windows[i],&source,&dest)){
                 SatLayout a;
                 if(sat_layout(&windows[i],&a)){sat_draw(source,&a);continue;}
-                int modern=draw_modern_panel(windows[i],source,dest);
+                int modern=draw_custom_panel(windows[i],source,dest);
                 if(!modern){
                     SDL_RenderCopy(ren,tex,&source,&dest);
                     draw_pictures(windows[i].owner,source,dest);
@@ -2144,7 +2371,7 @@ static void inject_toolbar_controls(void){
         box=zoom_region(body);x=box.x+box.w*(c=='-'?1:c=='+'?5:3)/6;
     }else{
         int i=c-'a';if(i<0||i>22)return;
-        if(modern_toolbar())box=toolbar_item(body,i);
+        if(modern_toolbar()||toolbar_bottom)box=toolbar_item(body,i);
         else{
             Rect cell;
             if(!mr_toolbar_cell(i<16?i/2:i-8,i%2,&cell))return;
@@ -2175,9 +2402,10 @@ static void inject_toolbar_test(void){
         memset(&e,0,sizeof e);e.type=SDL_MOUSEBUTTONUP;e.button.button=SDL_BUTTON_LEFT;e.button.x=window_width*4/5;e.button.y=window_height/3;SDL_PushEvent(&e);
         stage++;fprintf(stderr,"[test] drag toolbar\n");
     }else if(stage==1&&now-since>=3000){
-        SDL_Rect target=modern_toolbar()?icon_region(body,8):classic_area(body);
-        int x=target.x+(modern_toolbar()?target.w/2:(14-source.x)*target.w/source.w);
-        int y=target.y+(modern_toolbar()?target.h/2:(137-source.y)*target.h/source.h);
+        int grid=toolbar_bottom||modern_toolbar();
+        SDL_Rect target=grid?icon_region(body,8):classic_area(body);
+        int x=target.x+(grid?target.w/2:(14-source.x)*target.w/source.w);
+        int y=target.y+(grid?target.h/2:(137-source.y)*target.h/source.h);
         guest_mouse(&x,&y);
         fprintf(stderr,"[test] relocated toolbar click guest %d,%d\n",x,y);
         plat_inject_click(x,y);stage++;
@@ -2362,7 +2590,7 @@ void plat_pump(void){
             if(e.type==SDL_MOUSEBUTTONDOWN){
                 SatLayout a;Rect popup;
                 int mx=e.button.x,my=e.button.y;
-                if(stock_page_click(mx,my)){ignore_left_release=1;continue;}
+                if(preference_click(mx,my)||stock_page_click(mx,my)){ignore_left_release=1;continue;}
                 if(dozer_active&&game_presentation&&!mr_editor_mode&&mr_houses_enabled&&
                    !modal_pan&&mr_can_pan()&&!mouse_over_ui(mx,my)&&inside_rect(map_destination(),mx,my)){
                     int train=ride_hit(mx,my);
@@ -2432,7 +2660,7 @@ void plat_pump(void){
         const char *test=getenv("MR_TEST_PAUSED_RESOLUTION");
         if(test&&!test_resize_done){
             test_resize_done=1;
-            mr_queue_view_action(1000+atoi(test));
+            plat_select_resolution(atoi(test));
         }
     }
     apply_requested_window_size();
@@ -2478,8 +2706,10 @@ static void inject_track_cursor_test(int from_pump){
     if(sscanf(test+click,"%d,%d,%d",&x,&y,&delay)<2)return;
     if(now-since<(unsigned)delay)return;
     if(click){
-        guest_mouse(&x,&y);
-        plat_inject_click(x,y);
+        if(!preference_click(x,y)){
+            guest_mouse(&x,&y);
+            plat_inject_click(x,y);
+        }
     }else if(drag&&!holding){
         plat_inject_click(x,y);syn_down=1000000000;holding=1;
     }else{
@@ -2586,6 +2816,15 @@ void plat_audio_pcm(const uint8_t *samples,unsigned count) {
 }
 
 void plat_shutdown(void){
+#ifdef __APPLE__
+    // The Metal HUD asks the main queue for layer insets after a present.
+    // Let pending callbacks run with a live layer, before SDL destroys
+    // the renderer and Cocoa_VideoQuit runs the main loop one last time.
+    if(ren&&getenv("MTL_HUD_ENABLED")){
+        SDL_RenderFlush(ren);
+        plat_drain_hud_events();
+    }
+#endif
     mr_music_shutdown();
     art_release();
     mr_houses_enable(0);
@@ -2595,6 +2834,8 @@ void plat_shutdown(void){
     for(int i=0;i<32;i++)if(label_textures[i].texture){SDL_DestroyTexture(label_textures[i].texture);label_textures[i].texture=NULL;}
     if(audio_device)SDL_CloseAudioDevice(audio_device);
     if(sat_land)SDL_DestroyTexture(sat_land);sat_land=NULL;
+    if(rescue_texture)SDL_DestroyTexture(rescue_texture);
+    rescue_texture=NULL;
     if(air_texture)SDL_DestroyTexture(air_texture);air_texture=NULL;
     if(tex)SDL_DestroyTexture(tex);if(map_tex)SDL_DestroyTexture(map_tex);if(ren)SDL_DestroyRenderer(ren);free(resolution_modes);resolution_modes=NULL;
     if(win)SDL_DestroyWindow(win); SDL_Quit();

@@ -69,13 +69,17 @@ static void draw_toolbar_hint(uint32_t now,const MRWindowOverlay *windows,int n)
     if(item!=hint_item){hint_item=item;entered=now;}
     if(now-entered<450)return;
     const char *text=hint_text(item);
-    int h=(int)fmax(24,body.w*.25),gap=h/5;
+    int h=(int)fmax(24,toolbar_bottom?body.h*.26:body.w*.25),gap=h/5;
     int left=body.x,right=window_width-body.x-body.w;
-    int w=(int)fmin(fmax(left,right)-2*gap,h*(1.15+.27*mr_text_columns(text)));
+    int w=(int)fmin((toolbar_bottom?window_width:fmax(left,right))-2*gap,h*(1.15+.27*mr_text_columns(text)));
     if(w<2*h)return;
     int top=(int)(20*ui_scale)+gap;
     int y0=(int)fmax(top,fmin(target.y+(target.h-h)/2,window_height-h-gap));
     int x0=right>=w+2*gap?body.x+body.w+gap:body.x-gap-w;
+    if(toolbar_bottom){
+        x0=SDL_clamp(target.x+(target.w-w)/2,gap,window_width-gap-w);
+        y0=body.y-gap-h;
+    }
     SDL_Rect box={x0,y0,w,h};
     well(box,TEAL);
     sat_caption(inset(box,h/5),text,MR_TEXT_CENTER,CREAM);

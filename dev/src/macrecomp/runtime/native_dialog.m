@@ -8,9 +8,9 @@
 #include "macrecomp/music.h"
 extern int plat_get_language(void);
 extern int mr_lot_boundaries,mr_editor_mode;
-extern int plat_panel_percent(void),plat_toolbar_percent(void);
-extern void plat_set_ui_sizes(int,int);
-extern void mr_install_manual(NSMenu *,NSMenuItem *,NSMenuItem *);
+extern int plat_panel_percent(void),plat_toolbar_percent(void),plat_toolbar_bottom(void);
+extern void plat_set_ui_sizes(int,int,int);
+extern void mr_install_manual(NSMenu *,NSMenuItem *);
 
 static NSString *ui_label(NSArray<NSString *> *labels){
     if(plat_get_language()<MR_JA)return labels[plat_get_language()];
@@ -101,7 +101,7 @@ int plat_load_display_settings(int *width,int *height,int *zoom,int *smooth,int 
         if(settings[@"ToolbarX"])*toolbar_x=[settings[@"ToolbarX"] intValue];
         if(settings[@"ToolbarY"])*toolbar_y=[settings[@"ToolbarY"] intValue];
         if(settings[@"GameSpeed"])*speed=[settings[@"GameSpeed"] intValue];
-        plat_set_ui_sizes([settings[@"PanelScale"] intValue],[settings[@"ToolbarScale"] intValue]);
+        plat_set_ui_sizes([settings[@"PanelScale"] intValue],[settings[@"ToolbarScale"] intValue],[settings[@"ToolbarBottom"] boolValue]);
         if(settings[@"ModernHouses"])*modern_houses=[settings[@"ModernHouses"] boolValue];
         if(!mr_editor_mode&&settings[@"ModernMusic"])mr_music_choose([settings[@"ModernMusic"] boolValue]);
         mr_lot_boundaries=[settings[@"LotBoundaries"] boolValue];
@@ -116,7 +116,7 @@ void plat_save_display_settings(int width,int height,int zoom,int smooth,int ful
         if(![[NSFileManager defaultManager] createDirectoryAtURL:[url URLByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:&error]){
             fprintf(stderr,"Display settings: %s\n",error.localizedDescription.UTF8String);return;
         }
-        NSDictionary *settings=@{@"Width":@(width),@"Height":@(height),@"Zoom":@(zoom),@"SmoothZoom":@(smooth!=0),@"Fullscreen":@(fullscreen!=0),@"Language":@(german),@"German":@(german==1),@"PanelScale":@(plat_panel_percent()),@"ToolbarScale":@(plat_toolbar_percent()),@"ToolbarX":@(toolbar_x),@"ToolbarY":@(toolbar_y),@"GameSpeed":@(speed),@"SmoothTrains":@(train_smoothing!=0),@"ModernHouses":@(modern_houses!=0),@"ModernMusic":@(mr_music_modern()!=0),@"LotBoundaries":@(mr_lot_boundaries!=0)};
+        NSDictionary *settings=@{@"Width":@(width),@"Height":@(height),@"Zoom":@(zoom),@"SmoothZoom":@(smooth!=0),@"Fullscreen":@(fullscreen!=0),@"Language":@(german),@"German":@(german==1),@"PanelScale":@(plat_panel_percent()),@"ToolbarScale":@(plat_toolbar_percent()),@"ToolbarBottom":@(plat_toolbar_bottom()!=0),@"ToolbarX":@(toolbar_x),@"ToolbarY":@(toolbar_y),@"GameSpeed":@(speed),@"SmoothTrains":@(train_smoothing!=0),@"ModernHouses":@(modern_houses!=0),@"ModernMusic":@(mr_music_modern()!=0),@"LotBoundaries":@(mr_lot_boundaries!=0)};
         NSData *data=[NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
         if(!data||![data writeToURL:url options:NSDataWritingAtomic error:&error]){
             fprintf(stderr,"Display settings: %s\n",error.localizedDescription.UTF8String);return;
@@ -321,117 +321,13 @@ int plat_ttf_paragraph(uint32_t *frame,int width,int height,const char *text,int
     return ctx!=NULL;
 }
 
-extern void mr_queue_view_action(int action);
 extern void plat_pause_for_editor(void);
-extern int plat_get_zoom(void);
-extern int plat_get_smoothing(void);
-extern int plat_get_train_smoothing(void);
-extern int plat_get_modern_houses(void);
-extern int plat_is_fullscreen(void);
-extern int plat_refresh_resolution_modes(void);
-extern int plat_resolution_at(int index,int *width,int *height);
-extern void plat_get_resolution(int *width,int *height);
-extern void plat_select_resolution(int index);
 extern void plat_set_language(int language);
 
 static NSArray<NSString *> *language_names(void) {
     return @[@"English",@"Deutsch",@"Français",@"Español",@"日本語",@"简体中文",@"Nederlands",@"Ελληνικά",@"Italiano"];
 }
 
-// Keep the in-window View menu usable even when the macOS menu bar is
-// hidden in full screen. Use the same choices and settings as the native menus.
-void plat_choose_view_setting(int language) {
-    @autoreleasepool {
-        NSMutableArray<NSString *> *choices=[NSMutableArray array];
-        NSInteger selected=0;
-        NSString *title;
-        if(language){
-            title=ui_label(@[@"Language",@"Sprache",@"Langue",@"Idioma"]);
-            [choices addObjectsFromArray:language_names()];
-            selected=plat_get_language();
-        }else{
-            title=ui_label(@[@"Resolution",@"Auflösung",@"Résolution",@"Resolución"]);
-            int current_width,current_height;
-            plat_get_resolution(&current_width,&current_height);
-            int count=plat_refresh_resolution_modes();
-            for(int i=0;i<count;i++){
-                int width,height;
-                if(!plat_resolution_at(i,&width,&height))continue;
-                if(width==current_width&&height==current_height)selected=choices.count;
-                [choices addObject:[NSString stringWithFormat:@"%d × %d",width,height]];
-            }
-        }
-        if(!choices.count)return;
-        NSAlert *alert=[[[NSAlert alloc]init] autorelease];
-        alert.messageText=title;
-        NSPopUpButton *picker=[[[NSPopUpButton alloc]initWithFrame:NSMakeRect(0,0,290,30)
-                                                           pullsDown:NO] autorelease];
-        [picker addItemsWithTitles:choices];
-        [picker selectItemAtIndex:selected];
-        [picker setAccessibilityLabel:title];
-        alert.accessoryView=picker;
-        [alert addButtonWithTitle:ui_label(@[@"Apply",@"Übernehmen",@"Appliquer",@"Aplicar"])];
-        [alert addButtonWithTitle:ui_label(@[@"Cancel",@"Abbrechen",@"Annuler",@"Cancelar"])];
-        // Hidden-window regression tests drive the selection from the same
-        // popup and then exercise the normal settings callbacks.
-        const char *test=getenv("MR_TEST_HIDDEN_WINDOW")?getenv("MR_TEST_VIEW_CHOICE"):NULL;
-        BOOL accepted=NO;
-        if(test){
-            NSInteger index=atoi(test);
-            if(index>=0&&index<(NSInteger)choices.count){
-                [picker selectItemAtIndex:index];
-                accepted=YES;
-            }
-        }else accepted=[alert runModal]==NSAlertFirstButtonReturn;
-        if(accepted){
-            int index=(int)picker.indexOfSelectedItem;
-            if(language)plat_set_language(index);
-            else plat_select_resolution(index);
-            if(getenv("MR_VIEW_TRACE"))
-                fprintf(stderr,"[view] menu %s index=%d\n",language?"language":"resolution",index);
-        }
-    }
-}
-@interface ATrainScaleControl : NSSlider
-@property(nonatomic,strong) NSTextField *readout;
-@end
-@implementation ATrainScaleControl
--(void)refresh:(id)sender {
-    self.doubleValue=round(self.doubleValue);
-    self.readout.stringValue=[NSString stringWithFormat:@"%ld %%",(long)self.integerValue];
-}
-@end
-void plat_choose_ui_sizes(void){
-    @autoreleasepool {
-        NSAlert *alert=[[NSAlert alloc]init];
-        alert.messageText=ui_label(@[@"Windows and Toolbar",@"Fenster und Werkzeugleiste",@"Fenêtres et barre d’outils",@"Ventanas y barra de herramientas"]);
-        alert.informativeText=ui_label(@[@"Scale the modern interface from 100 to 150%. Resize Satellite using its corner.",
-            @"Größe in der modernen Grafik von 100 bis 150 %. Die Satellitenkarte lässt sich direkt an der Ecke aufziehen.",
-            @"Ajuster l’interface moderne de 100 à 150 %. Redimensionnez le satellite par son coin.",
-            @"Ajusta la interfaz moderna del 100 al 150 %. Cambia el tamaño del satélite desde su esquina."]);
-        NSView *body=[[NSView alloc]initWithFrame:NSMakeRect(0,0,350,84)];
-        ATrainScaleControl *sliders[2];
-        for(int i=0;i<2;i++){
-            int y=i?6:48;
-            NSArray *captions=i?@[@"Toolbar",@"Werkzeugleiste",@"Barre d’outils",@"Barra de herramientas"]:
-                @[@"Windows",@"Spielfenster",@"Fenêtres",@"Ventanas"];
-            NSTextField *caption=[NSTextField labelWithString:ui_label(captions)];
-            caption.frame=NSMakeRect(0,y,112,22);
-            ATrainScaleControl *s=[[ATrainScaleControl alloc]initWithFrame:NSMakeRect(112,y,172,26)];
-            s.minValue=100;s.maxValue=150;s.altIncrementValue=1;s.continuous=YES;
-            s.integerValue=i?plat_toolbar_percent():plat_panel_percent();
-            s.readout=[NSTextField labelWithString:@""];
-            s.readout.frame=NSMakeRect(285,y,62,22);s.readout.alignment=NSTextAlignmentRight;
-            s.readout.font=[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
-            s.target=s;s.action=@selector(refresh:);[s refresh:s];[s setAccessibilityLabel:caption.stringValue];
-            [body addSubview:caption];[body addSubview:s];[body addSubview:s.readout];sliders[i]=s;
-        }
-        alert.accessoryView=body;
-        [alert addButtonWithTitle:ui_label(@[@"Apply",@"Übernehmen",@"Appliquer",@"Aplicar"])];
-        [alert addButtonWithTitle:ui_label(@[@"Cancel",@"Abbrechen",@"Annuler",@"Cancelar"])];
-        if([alert runModal]==NSAlertFirstButtonReturn)plat_set_ui_sizes(sliders[0].intValue,sliders[1].intValue);
-    }
-}
 // Each title has a separate 68K globals area and event loop. Launch the
 // editor beside the game so either can close without losing the other.
 void plat_launch_editor(void){
@@ -479,39 +375,14 @@ void plat_launch_editor(void){
         }
     }
 }
-@interface ATrainViewCommands : NSObject <NSMenuDelegate>
+@interface ATrainLanguageCommands : NSObject
 -(void)choose:(NSMenuItem *)sender;
--(void)menuNeedsUpdate:(NSMenu *)submenu;
 @end
-@implementation ATrainViewCommands
--(void)choose:(NSMenuItem *)sender { mr_queue_view_action((int)sender.tag); }
+@implementation ATrainLanguageCommands
+-(void)choose:(NSMenuItem *)sender { plat_set_language(mr_language_for_tag((int)sender.tag)); }
 -(BOOL)validateMenuItem:(NSMenuItem *)item {
-    NSInteger action=item.tag;
-    BOOL checked=NO;
-    if(action==5)checked=plat_is_fullscreen();
-    if(action==6)checked=plat_get_smoothing();
-    if(action==14)checked=mr_lot_boundaries&&plat_get_modern_houses();
-    if(action==9)checked=plat_get_train_smoothing();
-    if(action==10||action==11)checked=plat_get_modern_houses()==(action==11);
-    if(action==17||action==18)checked=mr_music_modern()==(action==18);
-    int language=mr_language_for_tag((int)action);
-    if(language>=0)checked=plat_get_language()==language;
-    if(action>=1000){
-        int w,h,cw,ch;plat_get_resolution(&cw,&ch);
-        checked=plat_resolution_at((int)action-1000,&w,&h)&&w==cw&&h==ch;
-    }
-    item.state=checked?NSControlStateValueOn:NSControlStateValueOff;
-    return action!=14||plat_get_modern_houses();
-}
--(void)menuNeedsUpdate:(NSMenu *)submenu {
-    [submenu removeAllItems];
-    int count=plat_refresh_resolution_modes();
-    for(int i=0;i<count;i++){
-        int w,h;if(!plat_resolution_at(i,&w,&h))continue;
-        NSString *title=[NSString stringWithFormat:@"%d × %d",w,h];
-        NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:title action:@selector(choose:) keyEquivalent:@""];
-        item.target=self;item.tag=1000+i;[submenu addItem:item];
-    }
+    item.state=plat_get_language()==mr_language_for_tag((int)item.tag)?NSControlStateValueOn:NSControlStateValueOff;
+    return YES;
 }
 @end
 // Cover a Construction Set instance opened separately from the running game.
@@ -530,12 +401,15 @@ static void observe_editor_activation(void){
         }];
     }
 }
-void plat_install_view_menu(void) {
+void plat_drain_hud_events(void){
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,false);
+}
+void plat_install_native_menus(void) {
     if(!NSApp)return;
     @autoreleasepool {
         observe_editor_activation();
-        static ATrainViewCommands *target;
-        target=[[ATrainViewCommands alloc]init];
+        static ATrainLanguageCommands *target;
+        target=[[ATrainLanguageCommands alloc]init];
         NSMenu *bar=NSApp.mainMenu;
         if(!bar){
             bar=[[NSMenu alloc]initWithTitle:@""];
@@ -545,6 +419,17 @@ void plat_install_view_menu(void) {
             appItem.submenu=appMenu;[bar addItem:appItem];
             NSApp.mainMenu=bar;
         }
+        // SDL adds a disabled Command-comma placeholder. The active
+        // preferences dialog and editor command live in the game menus.
+        NSMenu *app=bar.itemArray.firstObject.submenu;
+        for(NSMenuItem *item in app.itemArray){
+            if([item.keyEquivalent isEqualToString:@","]||[item.title hasPrefix:@"Construction Set"])
+                [app removeItem:item];
+        }
+        for(NSInteger i=app.numberOfItems-1;i>=0;i--)
+            if([app itemAtIndex:i].isSeparatorItem&&
+               (i==0||i+1==app.numberOfItems||[app itemAtIndex:i-1].isSeparatorItem))
+                [app removeItemAtIndex:i];
         localize_standard_menus(bar);
         // Keep any dynamic standard window-menu entries localized when Cocoa
         // updates the list of windows or toggles full screen.
@@ -555,42 +440,6 @@ void plat_install_view_menu(void) {
                                  queue:NSOperationQueue.mainQueue
                             usingBlock:^(NSNotification *notice){localize_standard_menus(NSApp.mainMenu);}];
         }
-        NSMenuItem *parent=[[NSMenuItem alloc]initWithTitle:@"Darstellung" action:nil keyEquivalent:@""];
-        NSMenu *menu=[[NSMenu alloc]initWithTitle:@"Darstellung"];
-        NSMenuItem *resolutions=[[NSMenuItem alloc]initWithTitle:@"Auflösung" action:nil keyEquivalent:@""];
-        NSMenu *resolutionMenu=[[NSMenu alloc]initWithTitle:@"Auflösung"];
-        resolutionMenu.delegate=target;
-        [target menuNeedsUpdate:resolutionMenu];
-        resolutions.submenu=resolutionMenu;[menu addItem:resolutions];
-        [menu addItem:[NSMenuItem separatorItem]];
-        NSArray<NSString*> *titles=@[@"Vollbild",@"Weiche Zoom-Skalierung"];
-        for(NSInteger i=0;i<titles.count;i++){
-            NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:titles[i] action:@selector(choose:) keyEquivalent:@""];
-            item.target=target;item.tag=5+i;[menu addItem:item];
-        }
-        NSMenuItem *trainMotion=[[NSMenuItem alloc]initWithTitle:@"Flüssige Zugbewegung" action:@selector(choose:) keyEquivalent:@""];
-        trainMotion.target=target;trainMotion.tag=9;[menu addItem:trainMotion];
-        [menu addItem:[NSMenuItem separatorItem]];
-        NSArray *houses=@[@"Grafik – Original",@"Grafik – Modern"];
-        for(NSInteger i=0;i<houses.count;i++){
-            NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:houses[i] action:@selector(choose:) keyEquivalent:@""];
-            item.target=target;item.tag=10+i;[menu addItem:item];
-        }
-        if(!mr_editor_mode){
-            NSArray *music=@[@"Musik – Original",@"Musik – Modern"];
-            for(NSInteger i=0;i<music.count;i++){
-                NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:music[i] action:@selector(choose:) keyEquivalent:@""];
-                item.target=target;
-                item.tag=17+i;
-                [menu addItem:item];
-                [item release];
-            }
-        }
-        NSMenuItem *lots=[[NSMenuItem alloc]initWithTitle:@"Grundstücksgrenzen" action:@selector(choose:) keyEquivalent:@""];
-        lots.target=target;lots.tag=14;[menu addItem:lots];
-        NSMenuItem *sizes=[menu addItemWithTitle:@"Fenster und Werkzeugleiste …" action:@selector(choose:) keyEquivalent:@""];
-        sizes.target=target;sizes.tag=16;
-        parent.submenu=menu;[bar addItem:parent];
         NSMenuItem *language=[[NSMenuItem alloc]initWithTitle:@"Sprache" action:nil keyEquivalent:@""];
         NSMenu *languageMenu=[[NSMenu alloc]initWithTitle:@"Sprache"];
         NSArray *languages=language_names();
@@ -599,8 +448,7 @@ void plat_install_view_menu(void) {
             item.target=target;item.tag=mr_language_tag((int)i);[languageMenu addItem:item];
         }
         language.submenu=languageMenu;[bar addItem:language];
-        mr_install_manual(bar,parent,language);
-        if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[view] native Darstellung menu installed (%ld items)\n",(long)menu.numberOfItems);
+        mr_install_manual(bar,language);
         if(getenv("MR_TEST_HIDDEN_WINDOW")){
             if(getenv("MR_TEST_NATIVE_MENU_ONLY")){
                 print_native_menu(bar);
@@ -609,10 +457,8 @@ void plat_install_view_menu(void) {
             const char *selection=getenv("MR_TEST_NATIVE_VIEW_ACTION");
             if(selection){
                 NSInteger tag=atoi(selection);
-                NSInteger index=[menu indexOfItemWithTag:tag];
-                if(index>=0)[menu performActionForItemAtIndex:index];
-                else if(mr_language_for_tag((int)tag)>=0){index=[languageMenu indexOfItemWithTag:tag];if(index>=0)[languageMenu performActionForItemAtIndex:index];}
-                else if(tag>=1000){index=[resolutionMenu indexOfItemWithTag:tag];if(index>=0)[resolutionMenu performActionForItemAtIndex:index];}
+                NSInteger index=[languageMenu indexOfItemWithTag:tag];
+                if(index>=0)[languageMenu performActionForItemAtIndex:index];
             }
         }
     }

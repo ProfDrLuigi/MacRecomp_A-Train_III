@@ -38,5 +38,8 @@ void mr_houses_copy(Rect part,int ox,int oy,int direct);
 void mr_houses_palette(const uint32_t colors[16]);
 int mr_arrow_input(double map_x,double map_y,int *x,int *y);
 void mr_buffer_foreground(struct SDL_Renderer *,const struct SDL_Rect *,int,int);
-void mr_houses_render(struct SDL_Renderer *renderer,const struct SDL_Rect *view,const uint32_t *frame,int interpolating);
+void mr_tower_roof(int left,int top);
+void mr_airport_bay(int left,int top,int cell);
+void mr_runway_flight(int behind);
+int mr_houses_render(struct SDL_Renderer *renderer,const struct SDL_Rect *view,const uint32_t *frame,int interpolating);
 #endif

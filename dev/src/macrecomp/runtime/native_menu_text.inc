@@ -87,10 +87,6 @@ static void localize_standard_menus(NSMenu *bar){
             item.title=mr_host_menu_title(@"Show All");
         else if(item.submenu && item.submenu==NSApp.servicesMenu)
             item.title=item.submenu.title=mr_host_menu_title(@"Services");
-        else if([item.keyEquivalent isEqualToString:@","]){
-            if(@available(macOS 13.0,*))item.title=mr_host_menu_title(@"Settings…");
-            else item.title=mr_host_menu_title(@"Preferences…");
-        }
     }
     NSMenu *windows=NSApp.windowsMenu;
     if(windows){

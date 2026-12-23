@@ -62,8 +62,12 @@ static uint32_t draw_entry,buffer_slot,train_slot,full_tile,partial_tile,offscre
 static Layer offscreen,screen;
 static uint32_t *stamp;
 static TrainState movement;
-typedef struct { unsigned cell,slot; } Pickup;
-static Pickup pickup[2],arrival[25][2];
+// One freight train carries at most two pairs of crates. Compare the
+// actual depot changes, not candidates visited by the factory search.
+typedef struct { unsigned cell,slot; } Transfer;
+static Transfer arrival[25][CARS-1];
+static uint8_t stock_before[2*64*112];
+static const uint8_t *transfer_map;
 static unsigned short held_stock[64*112+1];
 static uint16_t last_lead[TRAINS];
 static int travel_x[TRAINS],travel_y[TRAINS];
@@ -315,13 +319,22 @@ int mr_skip_factory(unsigned x,unsigned y,unsigned sx,unsigned sy){
     }
     if(getenv("MR_LOAD_TRACE"))
         fprintf(stderr,"[pickup] train=%u lot=%u stop=%u previous=%u skip=%d\n",movement.id,cell+1,sy*64+sx+1,prev+1,skip);
-    if(!skip&&movement.id<25&&mr_houses_enabled&&mr_train_motion_enabled){
-        for(int i=0;i<2;i++)if(!pickup[i].cell||pickup[i].cell==cell+1){
-            if(!pickup[i].cell)pickup[i]=(Pickup){cell+1,raw-4};
-            break;
-        }
-    }
     return skip;
+}
+static void remember_transfer(TrainState current){
+    Transfer *lots=arrival[current.id];
+    memset(lots,0,sizeof arrival[0]);
+    if(!transfer_map||transfer_map!=mr_track_map()||current.loads==movement.loads)return;
+    int count=0;
+    for(int cell=0;cell<64*112&&count<CARS-1;cell++){
+        unsigned old=mr_track_raw(stock_before,cell),next=mr_track_raw(transfer_map,cell);
+        if(old==next)continue;
+        int from_store=old>=280&&old<=287,to_store=next>=280&&next<=287;
+        if(current.loads>movement.loads?!from_store:!to_store)continue;
+        lots[count++]=(Transfer){cell+1,from_store?old-4:251};
+        if(getenv("MR_LOAD_TRACE"))fprintf(stderr,"[transfer] train=%u lot=%d raw=%u->%u hold=%u\n",
+            current.id,cell+1,old,next,lots[count-1].slot);
+    }
 }
 unsigned mr_approach_stock(unsigned cell){
     return cell<=64*112?held_stock[cell]:0;
@@ -416,8 +429,11 @@ void mr_train_motion_begin_call(MRTrainDrawCall *call,uint32_t addr,uint32_t cal
         return;
     }
     if(addr==mr_train_movement_entry){
-        memset(pickup,0,sizeof pickup);
-        call->kind=3;movement=train_state(m68k_r32(sp));return;
+        call->kind=3;movement=train_state(m68k_r32(sp));
+        transfer_map=mr_houses_enabled&&mr_train_motion_enabled&&movement.freight&&movement.id<25
+                     ?mr_track_map():NULL;
+        if(transfer_map)memcpy(stock_before,transfer_map,sizeof stock_before);
+        return;
     }
     if(addr==mr_train_display_entry){
         uint32_t id=m68k_r32(sp);
@@ -445,7 +461,7 @@ void mr_train_motion_begin_call(MRTrainDrawCall *call,uint32_t addr,uint32_t cal
             if(x<64&&y<128)call->world_cell=1+x+y*64;
         }
     }
-    if(mr_houses_enabled){
+    if(mr_houses_enabled||!mr_lot_boundaries){
         call->source=mr_house_source(call->original_source,&call->house,call->world_cell);
         if(call->source!=call->original_source)m68k_w32(sp,call->source);
     }
@@ -871,7 +887,7 @@ void mr_train_motion_end_call(const MRTrainDrawCall *call){
     if(call->kind==2){
         if(call->source!=call->original_source)m68k_w32(call->source_arg,call->original_source);
         if(call->original_y!=(uint32_t)call->y)m68k_w32(call->source_arg+12,call->original_y);
-        record_blit(call);
+        if(mr_houses_enabled||mr_train_motion_enabled)record_blit(call);
     }
     else if(call->kind==1)finish_update();
     else if(call->kind==3){
@@ -885,10 +901,7 @@ void mr_train_motion_end_call(const MRTrainDrawCall *call){
                 Animation *cars=animations[current.id];
                 // The original books the transfer at the start of the final
                 // interpolated step. Keep both sides of it visible until rest.
-                if(current.id<25){
-                    memset(arrival[current.id],0,sizeof pickup);
-                    if(current.loads>movement.loads)memcpy(arrival[current.id],pickup,sizeof pickup);
-                }
+                if(current.id<25)remember_transfer(current);
                 for(int i=0;i<current.count;i++)if(cars[i].cell==current.cells[i]&&!cars[i].braking){
                     // Double the last interval to match the incoming speed.
                     cars[i].duration*=2;
@@ -1192,8 +1205,8 @@ void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,
             if(mr_train_motion_enabled&&lead->braking&&lead->cell==state.cells[0]&&
                now-lead->start<lead->duration){
                 state.loads=lead->arrival_load;
-                for(int j=0;j<2;j++){
-                    Pickup lot=arrival[id][j];
+                for(int j=0;j<CARS-1;j++){
+                    Transfer lot=arrival[id][j];
                     if(lot.cell&&lot.slot>held_stock[lot.cell])held_stock[lot.cell]=lot.slot;
                 }
             }

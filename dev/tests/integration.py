@@ -71,31 +71,91 @@ def check_launch():
     assert (settings['Width'],settings['Height'])==(w,h)
     print('Game menu, automatic pause, real paused window resize and editor launch OK',flush=True)
 
-def check_editor_menu():
-    # Exercise View in the game window instead of the native macOS menu bar.
-    # The editor omits the two music rows, so Resolution and Language are last.
-    prefs=out/'editor-display.plist'
-    prefs.write_bytes(plistlib.dumps(dict(Width=960,Height=720,Language=0,
-                                          Zoom=2,ModernHouses=True)))
-    log=run(editor,'view-resolution',5,MR_LANGUAGE='en',MR_RESOLUTION='960x720',
-            MRCLICK='310,10,35',MR_VIEW_PICK='310,162',MR_TEST_VIEW_CHOICE='13')
-    assert '[view] menu resolution index=13' in log
-    display=plistlib.loads(prefs.read_bytes())
-    assert (display['Width'],display['Height'])==(1920,1080)
-    log=run(editor,'view-language',5,MR_LANGUAGE='en',MR_RESOLUTION='960x720',
-            MRCLICK='310,10,35',MR_VIEW_PICK='310,181',MR_TEST_VIEW_CHOICE='8')
-    assert '[view] menu language index=8' in log
-    assert plistlib.loads(prefs.read_bytes())['Language']==8
-    print('In-window resolution and language menus OK',flush=True)
+def check_preferences(modern):
+    # Use the visible Options menu and real modal click targets at 140%.
+    # The editor has no music control and uses different row positions.
+    for app,item,language_y,tools_y,filename in (
+        (editor,4,528,721,'editor-display.plist'),
+        (game,2,573,728,'display.plist'),
+    ):
+        path=out/filename
+        for button,action in ((1380,'discard'),(552,'apply')):
+            initial=dict(Width=1920,Height=1080,PanelScale=140,ToolbarScale=100,
+                         Zoom=2,Language=1,ModernHouses=modern,LotBoundaries=False)
+            path.write_bytes(plistlib.dumps(initial))
+            name=f'{app.name}-{action}-{int(modern)}'
+            # Change resolution, language, toolbar size and position, lot lines and graphics.
+            graphic=1060 if modern else 1350
+            log=run(app,name,12 if intel_test else 7,MR_LANGUAGE='de',MR_MODERN_HOUSES=str(int(modern)),
+                    MRCLICK='106,10,8' if intel_test else '106,10,26',MR_MENU_PICK=f'112,{10+19*item}',MR_MENU_RENDER_TRACE='1',
+                    MR_TEST_TRACK_CURSOR=f'!1214,{429 if app==editor else 495},410;!1460,{language_y},300;!1460,{tools_y},300;'
+                                         f'!522,670,300;!522,730,300;!{graphic},335,300;!{button},805,350')
+            assert f'[menu] result 131/{item}' in log, log[-1200:]
+            bar=[line for line in log.splitlines() if '[native-menu] bar' in line]
+            assert bar and all(s not in line for s in ('Bearbeiten','Ansicht','text=*') for line in bar)
+            assert b'bar text=\xf0 ' in (out/(name+'.log')).read_bytes()
+            assert '[preferences] '+action in log, log[-1200:]
+            display=plistlib.loads(path.read_bytes())
+            applied=action=='apply'
+            assert display['Language']==(2 if applied else 1), display
+            assert display['ToolbarScale']==(105 if applied else 100), display
+            assert display['LotBoundaries']==applied, display
+            assert display.get('ToolbarBottom',False)==applied, display
+            assert display['ModernHouses']==(not modern if applied else modern), display
+            assert ((display['Width'],display['Height'])!=(1920,1080))==applied, display
+    print('Game and editor menus, preferences apply and cancel OK, modern =',modern,flush=True)
+
+def check_zoom():
+    # Cross multiple atlas resolutions with both input paths. Check the
+    # actual rendered coverage on each viewport, including the final frame.
+    for app,path in ((game,out/'display.plist'),(editor,out/'editor-display.plist')):
+        path.write_bytes(plistlib.dumps(dict(Width=1920,Height=1080,Zoom=5,
+            Language=0,ModernHouses=True,SmoothZoom=True,SmoothTrains=True)))
+        log=run(app,app.name+'-zoom',9,MR_HOUSE_TRACE='1',MR_TEST_WHEEL='1500,330',
+                MR_TEST_TOOLS='~~~~^^^^----++++',MR_TEST_PAN='1700,900')
+        assert log.count('[wheel]')==8 and log.count('[toolbar] zoom delta=')==8, log[-1400:]
+        assert 'Residential artwork:' not in log and 'unavailable:' not in log
+        views=re.findall(r'\[housing\] frame=.*?blocks=(\d+) view=(\d+)x(\d+).*?scale=(\d+)',log)
+        assert len({w for _,w,_,_ in views})==5 and len({s for *_,s in views})>=2, views[-3:]
+        assert all(int(n)>int(w)*int(h)*.8 for n,w,h,_ in views), views[-3:]
+        assert plistlib.loads(path.read_bytes())['Zoom']==5
+    print('Modern wheel and toolbar zoom across all five levels OK',flush=True)
+
+def check_bottom_toolbar():
+    # Send real SDL events at the toolbar edge, then select an icon.
+    # A bottom toolbar must never write over the floating palette's anchor.
+    for app,modern,w,h,tool,command in (
+        (game,True,1920,1080,'a',1),
+        (editor,False,1024,768,'t',20),
+    ):
+        path=out/('display.plist' if app==game else 'editor-display.plist')
+        path.write_bytes(plistlib.dumps(dict(Width=w,Height=h,Zoom=3,GameSpeed=4,
+            Language=1,ModernHouses=modern,ToolbarBottom=True,ToolbarScale=100,
+            ToolbarX=4500,ToolbarY=2000)))
+        sequence='+]-[O' if app==game else '+-'
+        log=run(app,app.name+'-dock',6,MR_TEST_TOOLS=sequence+tool,
+                MR_MENU_RENDER_TRACE='1',MR_TEST_TOOLBAR_DRAG='1',MR_RESOLUTION=f'{w}x{h}')
+        assert '[test] drag toolbar' in log and '[toolbar] position' not in log
+        assert '[funds]' not in log and 'bottom=1' in log
+        assert '[toolbar] zoom delta=1 level=4' in log and '[toolbar] zoom delta=-1 level=3' in log
+        if app==game:
+            assert '[ownership] visible=1' in log
+        click=re.search(rf'\[test-tools\] {tool} at (\d+),(\d+) guest .*? command (\d+)',log)
+        assert click and int(click[2])>=h*.8 and int(click[3])==command,log[-1500:]
+        display=plistlib.loads(path.read_bytes())
+        assert display['ToolbarBottom'] and (display['ToolbarX'],display['ToolbarY'])==(4500,2000)
+        assert display['Zoom']==3 and (app==editor or display['GameSpeed']==4)
+    print('Bottom toolbar positioning, controls and saved floating position OK',flush=True)
 
 def check_classic_controls():
     display_path=out/'display.plist'
     display=plistlib.loads(display_path.read_bytes())
     zoom=4 if intel_test else 2
-    display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4)
+    display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4,ToolbarBottom=False)
     display_path.write_bytes(plistlib.dumps(display))
     log=run(game,'classic-controls',8 if intel_test else 6,MR_LANGUAGE='en',MR_MODERN_HOUSES='0',
-            MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1')
+            MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1',MR_MENU_RENDER_TRACE='1')
+    assert '[funds]' in log
     assert f'[toolbar] zoom delta=1 level={zoom+1}' in log
     assert f'[toolbar] zoom delta=-1 level={zoom}' in log
     display=plistlib.loads(display_path.read_bytes())
@@ -104,7 +164,8 @@ def check_classic_controls():
 
 if args.smoke:
     check_launch()
-    check_editor_menu()
+    check_preferences(False)
+    check_preferences(True)
     check_classic_controls()
     shutil.rmtree(out)
     raise SystemExit(0)
@@ -123,16 +184,33 @@ def tiles(path):
 
 check_launch()
 for i in range(1,7):
-    log=run(editor,f'example{i}',2,MRCLICK='228,10,22',MR_MENU_PICK=f'238,{10+19*i}',
-            MR_TEST_TRACK_CURSOR='!362,408,250')
+    log=run(editor,f'example{i}',2,MRCLICK='180,10,22',MR_MENU_PICK=f'190,{10+19*i}',
+            MR_TEST_TRACK_CURSOR='!315,427,250')
     assert f"OpenRF 'Example_{i}'" in log
 print('All six editor templates OK',flush=True)
+log=run(editor,'airport',3,MR_OPEN_PATH=str(original.with_name('Example_5.atrain')),MR_MODERN_HOUSES='1')
+assert '[airport] runway=6195' in log, log[-1000:]
+print('Airport traffic detected on the example runway',flush=True)
+for turn in (0,1):
+    log=run(editor,f'rescue{turn}',8,MR_OPEN_PATH=str(original.with_name('Example_5.atrain')),
+            MR_DISPLAY_PREFS_PATH=str(out/'rescue-display.plist'),MR_RESOLUTION='1920x1080',
+            MR_ZOOM='5',MR_TEST_PAN='1408,704',MR_MODERN_HOUSES='1',
+            MR_TEST_TOOLS='>>>' if turn else '',MR_TEST_AIRPORT_RESCUE=f'5,-4,{turn},{1+turn}')
+    if turn:
+        assert all(f'[turn] angle={degrees} ' in log for degrees in (90,180,270)),log[-1200:]
+    phases=re.findall(r'\[airport\] rescue=(\w+) seconds=[\d.-]+ altitude=([\d.]+)',log)
+    # The half-second clear interval can fall between frames in accelerated tests.
+    assert [p for p,h in phases if p!='clear']==[
+        'approach','dispatch','foam','extinguished','ready','airborne'], phases
+    assert all(float(h)==0 for p,h in phases if p not in ('approach','airborne')),phases
+    assert float(phases[-1][1])>0,phases
+print('Airport rescue and takeoff in both directions OK',flush=True)
 blank=original.with_name('Example_7.atrain')
 assert set(tiles(blank))<={0,1}
 log=run(editor,'blank',2,MR_MODERN_HOUSES='1')
 assert "OpenRF 'Example_7'" in log
 log=run(editor,'blank-menu',4,MR_MODERN_HOUSES='1',MR_LANGUAGE='de',
-        MRCLICK='338,10,40',MR_MENU_PICK='347,143',MR_TEST_TRACK_CURSOR='!486,430,480')
+        MRCLICK='242,10,40',MR_MENU_PICK='251,143',MR_TEST_TRACK_CURSOR='!486,430,480')
 assert log.count("OpenRF 'Example_7'")==2
 print('Modern blank map and save dialog OK',flush=True)
 saved=out/'Test.atrain'
@@ -153,15 +231,15 @@ log=run(editor,'language',3,MR_TEST_NATIVE_VIEW_ACTION='8',MR_MODERN_HOUSES='1')
 with (out/'editor-display.plist').open('rb') as file:
     display=plistlib.load(file)
 assert display['Language']==1 and display['ModernHouses']
-log=run(editor,'resolution',3,MR_TEST_NATIVE_VIEW_ACTION='1013')
-with (out/'editor-display.plist').open('rb') as file:
-    display=plistlib.load(file)
-assert (display['Width'],display['Height'])==(1920,1080) and display['Language']==1
-log=run(editor,'original',3,MR_TEST_NATIVE_VIEW_ACTION='10')
-with (out/'editor-display.plist').open('rb') as file:
-    display=plistlib.load(file)
-assert not display['ModernHouses'] and display['Language']==1
-print('Language, native resolution and graphics settings persist independently',flush=True)
+# Confirm the displayed resolution selector and graphics button act on
+# the editor window when the user confirms the new preferences dialog.
+log=run(editor,'resolution',6,MR_RESOLUTION='1920x1080',MRCLICK='106,10,26',MRMENU='131,4',
+        MR_TEST_TRACK_CURSOR='!1214,429,420;!1060,335,320;!552,805,350')
+display=plistlib.loads((out/'editor-display.plist').read_bytes())
+assert '[preferences] apply' in log and not display['ModernHouses'] and display['Language']==1, display
+width,height=display['Width'],display['Height']
+assert (width,height)!=(1920,1080) and f'[view] window={width}x{height} ' in log, log[-1000:]
+print('Language, resolution and graphics settings persist independently',flush=True)
 # Switch from Lake to Island in the enlarged panel. Check the actual
 # painted tile in the saved map as well as the visible brush selection.
 pl=out/'editor-display.plist'
@@ -186,7 +264,10 @@ for language, title in enumerate(('ファイル', '文件', 'Bestand', 'Αρχε
         assert plistlib.loads((out/prefs).read_bytes())['Language']==language
         assert f'[info-ttf] {title} ' in log, log[-1400:]
 print('Five startup languages in game and editor OK')
-check_editor_menu()
+check_zoom()
+check_preferences(False)
+check_preferences(True)
+check_bottom_toolbar()
 check_classic_controls()
 # This temporary tree includes original data and uncompressed screenshots.
 # Keep diagnostics on failure, clean up a successful run.

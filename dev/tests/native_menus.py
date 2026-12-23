@@ -47,12 +47,15 @@ def main():
                 lines = result.stderr.splitlines()
                 expected = f"[native-menu] host={index} game={1 if index == 0 else 0}"
                 assert expected in lines, result.stderr[-2500:]
-                for title in (window, display, language, help):
+                for title in (window, language, help):
                     assert f"[native-menu] depth=0 tag=0 title={title}" in lines, (locale, title)
-                assert f"[native-menu] depth=1 tag=0 title={resolution}" in lines, locale
+                assert f"[native-menu] depth=0 tag=0 title={display}" not in lines, locale
+                assert f"[native-menu] depth=1 tag=0 title={resolution}" not in lines, locale
+                assert not any(line.startswith("[native-menu] depth=1 ") and
+                               line.endswith(("title=Construction Set …","title=Construction Set...","title=Settings…","title=Einstellungen…"))
+                               for line in lines), locale
                 if binary == game:
                     assert f"[native-menu] depth=1 tag=0 title={about}" in lines, locale
-                    assert not any(line.endswith("title=Construction Set …") for line in lines), locale
                 assert not any(line.endswith("title=Window") for line in lines) if index else True
             print(f"{locale}: game and Construction Set native menus OK", flush=True)
 

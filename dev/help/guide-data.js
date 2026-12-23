@@ -83,7 +83,7 @@ const guides = {
       {
         "title": "Property and demolition",
         "paragraphs": [
-          "In modern graphics, click the property button next to the bulldozer to highlight company-owned land and facilities in translucent green. Toggle the plot boundaries in View if useful.",
+          "In modern graphics, click the property button next to the bulldozer to highlight company-owned land and facilities in translucent green. Toggle the plot boundaries in Preferences if useful.",
           "Select the bulldozer to remove eligible company-owned track, stations, buildings or plots without opening the individual construction tool. It can take your active train off the railway and return it to the depot.",
           "Check what is highlighted before demolishing. Removal has financial and network consequences, so use the tool carefully near routes that are still in service."
         ],
@@ -92,7 +92,7 @@ const guides = {
       {
         "title": "The modern landscape and soundtrack",
         "paragraphs": [
-          "Switch graphics independently of music in View. The modern set includes detailed infrastructure, connected fields, marked storage yards and new interface artwork. The original graphics retain matching classic zoom and speed buttons.",
+          "Switch graphics independently of music in Preferences. The modern set includes detailed infrastructure, connected fields, marked storage yards and new interface artwork. The original graphics retain matching classic zoom and speed buttons.",
           "At night, illuminated windows cast warm light onto the ground. Train headlights follow movement and direction, rear lights glow red and platforms light up. Ducks, cattle, birds, aircraft, helicopters, ripples and fountains animate the world.",
           "Use the modern soundtrack for the AI-generated seasonal themes, short musical cues and holiday tracks, or select the original soundtrack. Music and graphics can be combined independently."
         ],
@@ -101,7 +101,8 @@ const guides = {
       {
         "title": "Display, language and help",
         "paragraphs": [
-          "Use View to select window resolution, full screen, smooth zoom, train motion and toolbar or panel size. The native macOS menu follows the host language; the game language can be selected independently from Language or the in-window View menu.",
+          "Open Options → Preferences to select window resolution, full screen, smooth zoom, train motion and toolbar or panel size. The native macOS menu follows the host language. The game language can be selected independently from Language or Preferences.",
+          "Select “Toolbar at bottom” in Preferences to fix the two rows of tools across the full width of the window. Clear it to restore the movable vertical toolbar. The date, time and cash appear on the right of the bottom toolbar. The balances in the menu bar are hidden.",
           "Open the Help menu to read this illustrated guide, search for topics and switch its language. Zoom with the minus and plus buttons or Command-minus/Command-equals; click the percentage or press Command-0 to reset.",
           "If your own prepared OCR manuals are available locally, open them from Help. The original PDF manuals and addenda can be imported from your Macintosh ZIP. They remain in your personal Application Support folder."
         ],
@@ -166,7 +167,8 @@ const guides = {
       {
         "title": "View, save and test",
         "paragraphs": [
-          "Use the same arrow-key or right-button navigation, scroll-wheel zoom and rotation as in the modern game. Resolution, full screen, graphics and language are available in View or the native macOS menu.",
+          "Use the same arrow-key or right-button navigation, scroll-wheel zoom and rotation as in the modern game. Resolution, full screen, graphics and language are available in Preferences.",
+          "Select “Toolbar at bottom” in Preferences to fix the two rows of tools across the full width of the window. Clear it to restore the movable vertical toolbar.",
           "Save your scenario from File to a personal folder outside Application Support's generated GameData cache. Use a distinct filename for each design.",
           "Open the saved map in A-Train III and check the first railway service and starting finances. Return to Construction Set to refine the layout. Use Help to search this guide, change its language and zoom the text."
         ],
@@ -256,7 +258,7 @@ const guides = {
       {
         "title": "Eigentum und Abriss",
         "paragraphs": [
-          "Klicke in der modernen Grafik auf den Eigentumsschalter neben dem Bulldozer. Eigene Grundstücke und Anlagen werden transparent grün hervorgehoben. Grundstücksgrenzen kannst du im Menü Ansicht umschalten.",
+          "Klicke in der modernen Grafik auf den Eigentumsschalter neben dem Bulldozer. Eigene Grundstücke und Anlagen werden transparent grün hervorgehoben. Grundstücksgrenzen kannst du in den Voreinstellungen umschalten.",
           "Mit dem Bulldozer entfernst du geeignete eigene Gleise, Bahnhöfe, Gebäude oder Grundstücke, ohne die jeweilige Baukategorie aufrufen zu müssen. Er kann auch einen aktiven Zug von den Gleisen ins Depot zurückholen.",
           "Prüfe vor dem Abriss, welches Objekt markiert ist. Entfernen hat finanzielle Folgen und kann laufende Strecken unterbrechen."
         ],
@@ -267,14 +269,15 @@ const guides = {
         "paragraphs": [
           "Wechsle die Grafik unabhängig von der Musik. Das moderne Grafikset bietet detaillierte Anlagen, zusammenhängende Felder, markierte Lagerflächen und neue Bedienoberflächen. In der Originalgrafik passen Zoom- und Temporegler zur klassischen Werkzeugleiste.",
           "Bei Nacht werfen erleuchtete Gebäudefenster Licht auf den Boden. Zuglichtkegel folgen Bewegung und Richtung; rote Rücklichter und Bahnsteiglampen ergänzen das Bild. Enten, Weidetiere, Vögel, Flugzeuge, Hubschrauber, Wasserwellen und Springbrunnen beleben die Landschaft.",
-          "Wähle im Menü Ansicht die KI-generierten modernen Jahreszeitenstücke, Signale und Weihnachtslieder oder die ursprüngliche Musik. Grafik und Musik lassen sich frei kombinieren."
+          "Wähle in den Voreinstellungen die KI-generierten modernen Jahreszeitenstücke, Signale und Weihnachtslieder oder die ursprüngliche Musik. Grafik und Musik lassen sich frei kombinieren."
         ],
         "image": "night.jpg"
       },
       {
         "title": "Anzeige, Sprache und Hilfe",
         "paragraphs": [
-          "Unter Ansicht stellst du Fensterauflösung, Vollbild, weiche Zoom-Skalierung, Zugbewegung sowie Fenster- und Werkzeugleistengröße ein. Das native macOS-Menü folgt der Host-Sprache. Die Spielsprache kannst du unabhängig davon im Sprachmenü oder im Menü Ansicht wählen.",
+          "Unter Spiel-Optionen → Voreinstellungen stellst du Fensterauflösung, Vollbild, weiche Zoom-Skalierung, Zugbewegung sowie Fenster- und Werkzeugleistengröße ein. Das native macOS-Menü folgt der Host-Sprache. Die Spielsprache kannst du unabhängig davon im Sprachmenü oder in den Voreinstellungen wählen.",
+          "Aktiviere in den Voreinstellungen „Werkzeugleiste unten“. Die Leiste sitzt dann fest am unteren Fensterrand und nutzt die ganze Breite. Schalte die Option aus, um die verschiebbare senkrechte Leiste wiederherzustellen. Datum, Uhrzeit und Bargeld stehen rechts in der unteren Leiste. Die Finanzanzeige in der Menüleiste wird ausgeblendet.",
           "Öffne die Hilfe, um dieses bebilderte Handbuch zu lesen und Themen zu suchen. Zoome mit Minus und Plus oder mit Befehl-Minus/Befehl-Gleichzeichen. Die Prozentanzeige beziehungsweise Befehl-0 setzt den Zoom zurück.",
           "Wenn lokal aufbereitete OCR-Handbücher vorhanden sind, kannst du sie in der Hilfe öffnen. Original-PDFs und Nachträge werden bei Bedarf aus deiner Macintosh-ZIP in Application Support übernommen."
         ],
@@ -339,7 +342,8 @@ const guides = {
       {
         "title": "Anzeige, Speichern und Testen",
         "paragraphs": [
-          "Nutze die Pfeiltasten oder die rechte Maustaste zum Verschieben, das Scrollrad zum Zoomen und die Drehfunktion. Auflösung, Vollbild, Grafik und Sprache stehen im Menü Ansicht beziehungsweise im nativen Menü zur Verfügung.",
+          "Nutze die Pfeiltasten oder die rechte Maustaste zum Verschieben, das Scrollrad zum Zoomen und die Drehfunktion. Auflösung, Vollbild, Grafik und Sprache stehen in beiden Grafikmodi unter Spiel-Optionen → Voreinstellungen zur Verfügung.",
+          "Aktiviere in den Voreinstellungen „Werkzeugleiste unten“. Die Leiste sitzt dann fest am unteren Fensterrand und nutzt die ganze Breite. Schalte die Option aus, um die verschiebbare senkrechte Leiste wiederherzustellen.",
           "Speichere eigene Szenarios über Datei in einem persönlichen Ordner außerhalb des erzeugten GameData-Verzeichnisses. Gib jedem Entwurf einen eigenen Namen.",
           "Öffne die gespeicherte Karte in A-Train III und prüfe erste Zugfahrten und Finanzen. Überarbeite die Karte bei Bedarf im Editor. In der Hilfe kannst du suchen, die Sprache wechseln und die Texte vergrößern."
         ],
@@ -429,7 +433,7 @@ const guides = {
       {
         "title": "Propriétés et démolition",
         "paragraphs": [
-          "En graphismes modernes, le bouton des propriétés près du bulldozer colore en vert translucide les terrains et installations de votre société. Activez les limites des parcelles dans Affichage si nécessaire.",
+          "En graphismes modernes, le bouton des propriétés près du bulldozer colore en vert translucide les terrains et installations de votre société. Activez les limites des parcelles dans les préférences si nécessaire.",
           "Le bulldozer retire les voies, gares, bâtiments ou terrains admissibles de votre société sans ouvrir chaque catégorie. Il peut aussi retirer un train actif de la voie et le rendre au dépôt.",
           "Vérifiez l’objet indiqué avant de démolir. Une suppression a des conséquences financières et peut interrompre un service existant."
         ],
@@ -438,7 +442,7 @@ const guides = {
       {
         "title": "Paysage et musique modernes",
         "paragraphs": [
-          "Changez indépendamment les graphismes et la musique dans Affichage. Le nouveau paysage propose des installations détaillées, des champs continus et des aires de stockage marquées. Les commandes de zoom et vitesse adoptent le style classique lorsque les graphismes d’origine sont choisis.",
+          "Changez indépendamment les graphismes et la musique dans les préférences. Le nouveau paysage propose des installations détaillées, des champs continus et des aires de stockage marquées. Les commandes de zoom et vitesse adoptent le style classique lorsque les graphismes d’origine sont choisis.",
           "La nuit, les fenêtres éclairées diffusent leur lumière sur le sol. Les phares des trains suivent leur mouvement, les feux arrière rouges et les lampes de quai éclairent les scènes. Canards, vaches, oiseaux, avions, hélicoptères, ondulations et fontaines animent le paysage.",
           "Choisissez la bande originale ou les nouvelles pièces générées par IA, dont thèmes saisonniers, effets musicaux et chants de Noël. La musique reste indépendante du choix des graphismes."
         ],
@@ -447,7 +451,8 @@ const guides = {
       {
         "title": "Affichage, langue et aide",
         "paragraphs": [
-          "Dans Affichage, réglez la résolution de fenêtre, le plein écran, le zoom lissé, les animations ferroviaires et la taille des outils. Le menu macOS suit la langue du système, tandis que celle du jeu se règle indépendamment.",
+          "Dans les préférences, réglez la résolution de fenêtre, le plein écran, le zoom lissé, les animations ferroviaires et la taille des outils. Le menu macOS suit la langue du système, tandis que celle du jeu se règle indépendamment.",
+          "Dans les préférences, cochez « Barre en bas » pour fixer les outils sur toute la largeur du bord inférieur. Décochez cette option pour retrouver la barre verticale mobile. La date, l’heure et les liquidités apparaissent à droite de cette barre. Les montants disparaissent de la barre des menus.",
           "Ouvrez l’aide pour lire ce guide illustré, rechercher un sujet et changer sa langue. Agrandissez avec les boutons moins et plus ou Commande-moins/Commande-égal. La touche Commande-0 rétablit la taille initiale.",
           "Les manuels OCR que vous avez préparés localement sont accessibles dans Aide. Le ZIP Macintosh peut fournir les manuels PDF et suppléments, conservés dans votre dossier Application Support personnel."
         ],
@@ -512,7 +517,8 @@ const guides = {
       {
         "title": "Affichage, sauvegarde et essais",
         "paragraphs": [
-          "Utilisez les flèches, le glisser droit, la molette et la rotation comme dans le jeu moderne. La résolution, le plein écran, les graphismes et la langue figurent dans Affichage ou le menu macOS.",
+          "Utilisez les flèches, le glisser droit, la molette et la rotation comme dans le jeu moderne. La résolution, le plein écran, les graphismes et la langue figurent dans les préférences.",
+          "Dans les préférences, cochez « Barre en bas » pour fixer les outils sur toute la largeur du bord inférieur. Décochez cette option pour retrouver la barre verticale mobile.",
           "Enregistrez votre scénario depuis Fichier dans un dossier personnel situé hors du cache GameData. Choisissez un nom différent pour chaque version.",
           "Ouvrez la carte dans A-Train III et vérifiez le premier service ferroviaire et les finances initiales. Revenez dans l’éditeur pour affiner le plan. Recherchez des sujets et agrandissez le texte dans l’aide."
         ],
@@ -602,7 +608,7 @@ const guides = {
       {
         "title": "Propiedades y demolición",
         "paragraphs": [
-          "En los gráficos modernos, el botón de propiedades junto a la excavadora resalta en verde transparente los bienes de la empresa. Puedes mostrar los límites de las parcelas en el menú Vista.",
+          "En los gráficos modernos, el botón de propiedades junto a la excavadora resalta en verde transparente los bienes de la empresa. Puedes mostrar los límites de las parcelas en Preferencias.",
           "La excavadora permite retirar vías, estaciones, edificios o terrenos propios sin abrir su categoría particular. También puede devolver un tren de la vía al depósito.",
           "Comprueba el objeto marcado antes de demoler. Las retiradas tienen consecuencias económicas y pueden interrumpir servicios existentes."
         ],
@@ -611,7 +617,7 @@ const guides = {
       {
         "title": "Paisaje y música modernos",
         "paragraphs": [
-          "Cambia los gráficos y la música por separado en Vista. El nuevo modo muestra infraestructuras detalladas, campos continuos, almacenes señalizados y nuevos paneles. El modo original conserva botones de zoom y velocidad de aspecto clásico.",
+          "Cambia los gráficos y la música por separado en Preferencias. El nuevo modo muestra infraestructuras detalladas, campos continuos, almacenes señalizados y nuevos paneles. El modo original conserva botones de zoom y velocidad de aspecto clásico.",
           "Por la noche, las ventanas iluminadas proyectan luz sobre el terreno. Los faros del tren cambian de dirección con su movimiento y las luces traseras y de andén completan la escena. Patos, vacas, aves, aviones, helicópteros, ondulaciones y fuentes animan el paisaje.",
           "Elige las nuevas pistas generadas por IA, incluidos temas estacionales, señales y villancicos, o utiliza la música original. La elección musical es independiente de los gráficos."
         ],
@@ -620,7 +626,8 @@ const guides = {
       {
         "title": "Pantalla, idiomas y ayuda",
         "paragraphs": [
-          "En Vista puedes cambiar la resolución, pantalla completa, suavizado del zoom, movimiento de trenes y tamaño de los paneles. El menú de macOS sigue el idioma del sistema. El idioma del juego se selecciona de forma independiente.",
+          "En Preferencias puedes cambiar la resolución, pantalla completa, suavizado del zoom, movimiento de trenes y tamaño de los paneles. El menú de macOS sigue el idioma del sistema. El idioma del juego se selecciona de forma independiente.",
+          "Activa «Barra inferior» en Preferencias para fijar las herramientas a lo ancho del borde inferior. Desactívala para recuperar la barra vertical móvil. La fecha, la hora y el efectivo aparecen a la derecha de la barra inferior. Los importes se ocultan en la barra de menús.",
           "Abre Ayuda para leer esta guía ilustrada, buscar temas y elegir su idioma. Amplía con menos y más o con Comando-menos/Comando-igual. Pulsa el porcentaje o Comando-0 para restaurar el tamaño.",
           "Si dispones de manuales OCR preparados localmente, puedes abrirlos desde Ayuda. Los PDF y suplementos originales se importan de tu ZIP Macintosh y se conservan en tu carpeta Application Support."
         ],
@@ -685,7 +692,8 @@ const guides = {
       {
         "title": "Vista, guardar y probar",
         "paragraphs": [
-          "Usa las flechas, el arrastre derecho, el zoom con la rueda y la rotación como en el juego moderno. La resolución, pantalla completa, gráficos y lengua están en Vista o en el menú nativo.",
+          "Usa las flechas, el arrastre derecho, el zoom con la rueda y la rotación como en el juego moderno. La resolución, pantalla completa, gráficos y lengua están en Preferencias.",
+          "Activa «Barra inferior» en Preferencias para fijar las herramientas a lo ancho del borde inferior. Desactívala para recuperar la barra vertical móvil.",
           "Guarda el escenario desde Archivo en una carpeta personal fuera de GameData. Emplea un nombre distinto para cada diseño.",
           "Abre el mapa guardado en A-Train III. Comprueba el primer servicio y las finanzas iniciales. Vuelve al editor para retocar la región. Ayuda permite buscar, cambiar de lengua y ampliar el texto."
         ],
@@ -775,7 +783,7 @@ const guides = {
       {
         "title": "自社の土地と撤去",
         "paragraphs": [
-          "モダン表示でブルドーザーの隣にある所有地ボタンを押すと、自社の土地や施設が半透明の緑色で表示されます。必要なら表示メニューで区画境界を切り替えます。",
+          "モダン表示でブルドーザーの隣にある所有地ボタンを押すと、自社の土地や施設が半透明の緑色で表示されます。必要なら設定で区画境界を切り替えます。",
           "ブルドーザーは個別の建設カテゴリーを開かずに、撤去可能な自社の線路、駅、建物、土地を取り除けます。列車を線路から車庫に戻すこともできます。",
           "撤去前に対象を確認してください。撤去には経営上の影響があり、運行中の路線が途切れることがあります。"
         ],
@@ -784,7 +792,7 @@ const guides = {
       {
         "title": "モダンな景観と音楽",
         "paragraphs": [
-          "表示メニューでグラフィックと音楽を別々に選べます。モダン表示は細密な建物や線路、連続する農地、見やすい資材置場、新しい操作パネルを備えています。オリジナル表示ではズームと速度のボタンもクラシックな配色になります。",
+          "設定でグラフィックと音楽を別々に選べます。モダン表示は細密な建物や線路、連続する農地、見やすい資材置場、新しい操作パネルを備えています。オリジナル表示ではズームと速度のボタンもクラシックな配色になります。",
           "夜には建物の窓の光が地面を照らします。列車のヘッドライトは走行方向に追従し、赤い尾灯やホームの照明も点灯します。カモ、牛、鳥、飛行機、ヘリコプター、水面、噴水が景観を彩ります。",
           "AI で制作された新しい季節曲、短い効果音、クリスマス曲、またはオリジナル音楽を選択できます。どちらのグラフィックとも組み合わせられます。"
         ],
@@ -793,7 +801,8 @@ const guides = {
       {
         "title": "表示・言語・ヘルプ",
         "paragraphs": [
-          "表示メニューで画面解像度、フルスクリーン、ズーム補間、列車の滑らかな動き、パネルの大きさを選択できます。macOS のメニューはシステム言語に従い、ゲームの言語は独立して選べます。",
+          "どちらのグラフィックモードでも、環境設定で画面解像度、フルスクリーン、ズーム補間、列車の滑らかな動き、パネルの大きさを選択できます。macOS のメニューはシステム言語に従い、ゲームの言語は独立して選べます。",
+          "環境設定で「ツールバーを下に表示」を選ぶと、ツールバーがウインドウ下端に横幅いっぱいに固定されます。チェックを外すと、移動できる縦型のツールバーに戻ります。日付、時刻、現金は下部のツールバーの右側に表示され、メニューバーの金額表示は消えます。",
           "ヘルプからこの図入りガイドを開き、検索や言語の切替を行えます。マイナスとプラスで拡大縮小し、Command とマイナス・イコールも利用できます。Command-0 で元の大きさに戻ります。",
           "ローカルに準備済みの OCR マニュアルがある場合はヘルプから開けます。元の PDF と補足資料は自分の Macintosh ZIP から取り込み、個人の Application Support に保存できます。"
         ],
@@ -858,7 +867,8 @@ const guides = {
       {
         "title": "表示・保存・テスト",
         "paragraphs": [
-          "矢印キー、右ドラッグ、ホイールズーム、回転でマップを操作します。表示メニューまたは macOS のメニューから解像度、全画面、グラフィック、言語を選べます。",
+          "矢印キー、右ドラッグ、ホイールズーム、回転でマップを操作します。どちらのグラフィックモードでも、環境設定から解像度、全画面、グラフィック、言語を選べます。",
+          "環境設定で「ツールバーを下に表示」を選ぶと、ツールバーがウインドウ下端に横幅いっぱいに固定されます。チェックを外すと、移動できる縦型のツールバーに戻ります。",
           "ファイルメニューから個人用フォルダにシナリオを保存します。生成された GameData とは別の場所を選び、設計ごとに異なる名前を付けます。",
           "保存したマップを A-Train III で開き、最初の運行と資金を確認します。必要に応じてエディタへ戻ります。ヘルプでは検索、言語切替、テキストのズームが利用できます。"
         ],
@@ -948,7 +958,7 @@ const guides = {
       {
         "title": "所有权与拆除",
         "paragraphs": [
-          "在现代画面点击推土机旁的所有权按钮，自有土地和设施会以半透明绿色突出显示。还可在显示菜单切换地块边界。",
+          "在现代画面点击推土机旁的所有权按钮，自有土地和设施会以半透明绿色突出显示。还可在偏好设置中切换地块边界。",
           "使用推土机，无需逐个打开建设类别即可拆除符合条件的自有轨道、车站、建筑或土地。也能够把运行中的列车移出轨道并送回车辆库。",
           "确认标记的对象后再拆除。拆除影响财务，并可能中断正在运营的线路。"
         ],
@@ -957,7 +967,7 @@ const guides = {
       {
         "title": "现代景观与音乐",
         "paragraphs": [
-          "在显示菜单独立选择画面和音乐。现代画面包括细致的铁路设施、连续田地、有标记的仓储区域以及重新设计的界面。在原版画面中，缩放和速度按钮也采用经典风格。",
+          "在偏好设置中独立选择画面和音乐。现代画面包括细致的铁路设施、连续田地、有标记的仓储区域以及重新设计的界面。在原版画面中，缩放和速度按钮也采用经典风格。",
           "夜间点亮的窗户将暖光投射到地面。列车前照灯跟随行驶方向，红色尾灯和站台灯补充夜景。鸭子、奶牛、鸟类、飞机、直升机、水波和喷泉使地图充满活力。",
           "可选择 AI 制作的季节主题、音乐提示、圣诞曲目或原版音乐。音乐与画面可自由组合。"
         ],
@@ -966,7 +976,8 @@ const guides = {
       {
         "title": "显示、语言与帮助",
         "paragraphs": [
-          "在显示菜单选择窗口分辨率、全屏、平滑缩放、列车平滑运动、面板和工具栏大小。macOS 原生菜单使用系统语言；游戏语言可在语言菜单或游戏内显示菜单独立选择。",
+          "两种画面模式均可在偏好设置中选择窗口分辨率、全屏、平滑缩放、列车平滑运动、面板和工具栏大小。macOS 原生菜单使用系统语言；游戏语言可在语言菜单或游戏内偏好设置独立选择。",
+          "在偏好设置中勾选“底部工具栏”，工具栏就会固定在窗口底部并占满整个宽度。取消勾选即可恢复可移动的竖向工具栏。日期、时间和现金显示在底部工具栏右侧，菜单栏中的金额随之隐藏。",
           "通过帮助菜单阅读本图文指南、搜索主题并切换语言。使用减号和加号或 Command-减号、Command-等号缩放。点击百分比或按 Command-0 可恢复原始大小。",
           "如果你在本地存有已整理的 OCR 手册，可以从帮助菜单打开。原版 PDF 手册与补充资料可从自己的 Macintosh ZIP 导入个人 Application Support 文件夹。"
         ],
@@ -1031,7 +1042,8 @@ const guides = {
       {
         "title": "显示、保存与测试",
         "paragraphs": [
-          "与现代游戏一样，可使用方向键、右键拖动、滚轮缩放和地图旋转。显示菜单或 macOS 原生菜单可调整分辨率、全屏、画面与语言。",
+          "与现代游戏一样，可使用方向键、右键拖动、滚轮缩放和地图旋转。两种画面模式均可在偏好设置中可调整分辨率、全屏、画面与语言。",
+          "在偏好设置中勾选“底部工具栏”，工具栏就会固定在窗口底部并占满整个宽度。取消勾选即可恢复可移动的竖向工具栏。",
           "通过文件菜单将自定义剧本保存到 GameData 缓存以外的个人目录，为不同设计使用不同文件名。",
           "在 A-Train III 中打开保存的地图，检查最初的铁路运营和资金情况，然后按需返回编辑器。在帮助中可以搜索主题、切换语言和缩放文字。"
         ],
@@ -1121,7 +1133,7 @@ const guides = {
       {
         "title": "Eigendom en sloop",
         "paragraphs": [
-          "Klik in de moderne modus op de eigendomsknop naast de bulldozer. Je eigen grond en voorzieningen worden met doorzichtig groen gemarkeerd. Perceelgrenzen kunnen in Weergave worden omgeschakeld.",
+          "Klik in de moderne modus op de eigendomsknop naast de bulldozer. Je eigen grond en voorzieningen worden met doorzichtig groen gemarkeerd. Perceelgrenzen kunnen in Voorkeuren worden omgeschakeld.",
           "Gebruik de bulldozer om daarvoor geschikte eigen sporen, stations, gebouwen of percelen te verwijderen zonder de bijbehorende bouwcategorie te openen. Een actieve trein kan van het spoor naar de remise worden teruggebracht.",
           "Controleer het aangegeven object voordat je sloopt. Verwijdering heeft financiële gevolgen en kan bestaande diensten onderbreken."
         ],
@@ -1130,7 +1142,7 @@ const guides = {
       {
         "title": "Moderne omgeving en muziek",
         "paragraphs": [
-          "Wissel grafische weergave en muziek onafhankelijk van elkaar in Weergave. De moderne omgeving bevat gedetailleerde voorzieningen, aaneengesloten velden, gemarkeerde opslagplaatsen en nieuwe vensters. Klassieke zoom- en snelheidsknoppen passen bij de oorspronkelijke beelden.",
+          "Wissel grafische weergave en muziek onafhankelijk van elkaar in Voorkeuren. De moderne omgeving bevat gedetailleerde voorzieningen, aaneengesloten velden, gemarkeerde opslagplaatsen en nieuwe vensters. Klassieke zoom- en snelheidsknoppen passen bij de oorspronkelijke beelden.",
           "Verlichte ramen werpen 's nachts licht op de grond. Koplampen volgen de richting van de trein, rode achterlichten en perronlampen verlichten de scène. Eenden, koeien, vogels, vliegtuigen, helikopters, watergolven en fonteinen animeren de omgeving.",
           "Kies de nieuwe met AI gemaakte seizoenthema's, korte muziekfragmenten en kerstliederen of de oorspronkelijke muziek. Combineer ze met beide grafische weergaven."
         ],
@@ -1139,7 +1151,8 @@ const guides = {
       {
         "title": "Scherm, taal en hulp",
         "paragraphs": [
-          "Kies in Weergave een resolutie, schermvullende modus, vloeiende zoom, treinbeweging en grootte van panelen of werkbalk. Het macOS-menu volgt de systeemtaal; de speltaal is onafhankelijk instelbaar.",
+          "Kies in Voorkeuren een resolutie, schermvullende modus, vloeiende zoom, treinbeweging en grootte van panelen of werkbalk. Het macOS-menu volgt de systeemtaal; de speltaal is onafhankelijk instelbaar.",
+          "Kies in Voorkeuren ‘Werkbalk onderaan’ om de werkbalk over de volle breedte onderaan vast te zetten. Schakel dit uit om de verplaatsbare verticale werkbalk terug te krijgen. Datum, tijd en kasgeld staan rechts op de onderste werkbalk. De bedragen in de menubalk verdwijnen.",
           "Open Help om deze geïllustreerde handleiding te lezen, te zoeken en van taal te wisselen. Vergroot of verklein met de knoppen of Command-min en Command-gelijk. Command-0 herstelt de oorspronkelijke grootte.",
           "Lokaal voorbereide OCR-handleidingen kun je in Help openen. Originele PDF-handleidingen en supplementen kunnen uit je Macintosh-ZIP worden geïmporteerd en blijven in je eigen Application Support-map."
         ],
@@ -1204,7 +1217,8 @@ const guides = {
       {
         "title": "Weergave, opslaan en testen",
         "paragraphs": [
-          "Gebruik dezelfde pijltoetsen, rechtermuisknop, scrollzoom en rotatie als in het moderne spel. Resolutie, schermvullende modus, weergave en taal staan onder Weergave of het macOS-menu.",
+          "Gebruik dezelfde pijltoetsen, rechtermuisknop, scrollzoom en rotatie als in het moderne spel. Resolutie, schermvullende modus, weergave en taal staan onder Voorkeuren.",
+          "Kies in Voorkeuren ‘Werkbalk onderaan’ om de werkbalk over de volle breedte onderaan vast te zetten. Schakel dit uit om de verplaatsbare verticale werkbalk terug te krijgen.",
           "Sla je scenario via Bestand in een persoonlijke map buiten de gegenereerde GameData-map op. Geef ieder ontwerp een eigen bestandsnaam.",
           "Open de kaart in A-Train III en controleer de eerste treinritten en beginsituatie van de financiën. Keer naar Construction Set terug om de kaart te verbeteren. In Help kun je zoeken, van taal wisselen en tekst vergroten."
         ],
@@ -1303,7 +1317,7 @@ const guides = {
       {
         "title": "Σύγχρονο τοπίο και μουσική",
         "paragraphs": [
-          "Άλλαξε ανεξάρτητα γραφικά και μουσική στο μενού προβολής. Το νέο τοπίο περιλαμβάνει λεπτομερείς εγκαταστάσεις, συνεχόμενα χωράφια, σημειωμένους χώρους αποθήκευσης και νέα παράθυρα. Στην αρχική εμφάνιση τα νέα κουμπιά ζουμ και ταχύτητας ταιριάζουν με το κλασικό ύφος.",
+          "Άλλαξε ανεξάρτητα γραφικά και μουσική στις προτιμήσεις. Το νέο τοπίο περιλαμβάνει λεπτομερείς εγκαταστάσεις, συνεχόμενα χωράφια, σημειωμένους χώρους αποθήκευσης και νέα παράθυρα. Στην αρχική εμφάνιση τα νέα κουμπιά ζουμ και ταχύτητας ταιριάζουν με το κλασικό ύφος.",
           "Τη νύχτα τα φωτισμένα παράθυρα φωτίζουν το έδαφος. Οι προβολείς ακολουθούν την κατεύθυνση του τρένου, μαζί με τα κόκκινα πίσω φώτα και τον φωτισμό αποβάθρας. Πάπιες, αγελάδες, πουλιά, αεροπλάνα, ελικόπτερα, κυματισμοί και σιντριβάνια ζωντανεύουν το τοπίο.",
           "Επίλεξε τη νέα μουσική που δημιουργήθηκε με AI, με εποχικά θέματα, σύντομα μουσικά σήματα και γιορτινές συνθέσεις, ή την αρχική μουσική. Η μουσική συνδυάζεται ανεξάρτητα με τα γραφικά."
         ],
@@ -1312,7 +1326,8 @@ const guides = {
       {
         "title": "Προβολή, γλώσσα και βοήθεια",
         "paragraphs": [
-          "Στο μενού προβολής ρύθμισε την ανάλυση παραθύρου, την πλήρη οθόνη, την ομαλή μεγέθυνση, την κίνηση τρένων και το μέγεθος των πάνελ. Τα εγγενή μενού macOS ακολουθούν τη γλώσσα του συστήματος· η γλώσσα του παιχνιδιού επιλέγεται χωριστά.",
+          "Στις προτιμήσεις ρύθμισε την ανάλυση παραθύρου, την πλήρη οθόνη, την ομαλή μεγέθυνση, την κίνηση τρένων και το μέγεθος των πάνελ. Τα εγγενή μενού macOS ακολουθούν τη γλώσσα του συστήματος· η γλώσσα του παιχνιδιού επιλέγεται χωριστά.",
+          "Επίλεξε «Γραμμή εργαλείων κάτω» στις προτιμήσεις για να στερεώσεις τη γραμμή σε όλο το πλάτος της κάτω πλευράς του παραθύρου. Απενεργοποίησε την επιλογή για να επαναφέρεις την κινητή κατακόρυφη γραμμή. Η ημερομηνία, η ώρα και τα μετρητά εμφανίζονται δεξιά στην κάτω γραμμή. Τα ποσά στη γραμμή μενού κρύβονται.",
           "Άνοιξε τη Βοήθεια για να διαβάσεις τον εικονογραφημένο οδηγό, να αναζητήσεις θέματα και να αλλάξεις γλώσσα. Ρύθμισε το ζουμ με μείον και συν ή Command-μείον/Command-ίσον. Command-0 επαναφέρει το μέγεθος.",
           "Αν υπάρχουν τοπικά επεξεργασμένα εγχειρίδια OCR, άνοιξέ τα από τη Βοήθεια. Τα αρχικά PDF και συμπληρώματα μπορούν να εισαχθούν από το δικό σου Macintosh ZIP και παραμένουν στο προσωπικό Application Support."
         ],
@@ -1377,7 +1392,8 @@ const guides = {
       {
         "title": "Προβολή, αποθήκευση και δοκιμή",
         "paragraphs": [
-          "Χρησιμοποίησε τα βέλη, το σύρσιμο με το δεξί κουμπί, τη ροδέλα και την περιστροφή όπως στο σύγχρονο παιχνίδι. Ανάλυση, πλήρης οθόνη, γραφικά και γλώσσα ρυθμίζονται από την προβολή ή το μενού macOS.",
+          "Χρησιμοποίησε τα βέλη, το σύρσιμο με το δεξί κουμπί, τη ροδέλα και την περιστροφή όπως στο σύγχρονο παιχνίδι. Ανάλυση, πλήρης οθόνη, γραφικά και γλώσσα ρυθμίζονται από τις προτιμήσεις.",
+          "Επίλεξε «Γραμμή εργαλείων κάτω» στις προτιμήσεις για να στερεώσεις τη γραμμή σε όλο το πλάτος της κάτω πλευράς του παραθύρου. Απενεργοποίησε την επιλογή για να επαναφέρεις την κινητή κατακόρυφη γραμμή.",
           "Αποθήκευσε το σενάριο από το Αρχείο σε προσωπικό φάκελο έξω από το δημιουργημένο GameData. Χρησιμοποίησε χωριστά ονόματα για κάθε σχέδιο.",
           "Άνοιξε τον αποθηκευμένο χάρτη στο A-Train III και έλεγξε τις πρώτες διαδρομές και τα αρχικά οικονομικά. Επίστρεψε στον επεξεργαστή για βελτιώσεις. Στη Βοήθεια μπορείς να αναζητήσεις θέματα, να αλλάξεις γλώσσα και να μεγεθύνεις το κείμενο."
         ],
@@ -1467,7 +1483,7 @@ const guides = {
       {
         "title": "Proprietà e demolizione",
         "paragraphs": [
-          "Con la grafica moderna, fai clic sul pulsante delle proprietà accanto al bulldozer. Terreni e impianti della tua azienda vengono evidenziati in verde traslucido. Dal menu Vista puoi attivare i confini dei lotti.",
+          "Con la grafica moderna, fai clic sul pulsante delle proprietà accanto al bulldozer. Terreni e impianti della tua azienda vengono evidenziati in verde traslucido. Nelle preferenze puoi attivare i confini dei lotti.",
           "Il bulldozer rimuove binari, stazioni, edifici o terreni di tua proprietà senza aprire ogni singola categoria. Può anche togliere un treno attivo dai binari e riportarlo al deposito.",
           "Controlla l'oggetto evidenziato prima di demolire. La rimozione ha conseguenze economiche e può interrompere le linee in funzione."
         ],
@@ -1476,7 +1492,7 @@ const guides = {
       {
         "title": "Paesaggio e musica moderni",
         "paragraphs": [
-          "Nel menu Vista cambia grafica e musica indipendentemente. Il nuovo scenario include infrastrutture dettagliate, campi continui, aree di stoccaggio segnalate e nuove finestre. Con la grafica originale, i controlli di zoom e velocità adottano lo stile classico.",
+          "Nelle preferenze cambia grafica e musica indipendentemente. Il nuovo scenario include infrastrutture dettagliate, campi continui, aree di stoccaggio segnalate e nuove finestre. Con la grafica originale, i controlli di zoom e velocità adottano lo stile classico.",
           "Di notte le finestre illuminate proiettano luce sul terreno. I fari seguono il movimento del treno, mentre le luci posteriori rosse e l'illuminazione dei binari e delle piattaforme arricchiscono la scena. Anatre, mucche, uccelli, aerei, elicotteri, onde e fontane animano il paesaggio.",
           "Seleziona i nuovi brani generati con AI, tra cui temi stagionali, brevi segnali musicali e brani natalizi, oppure la musica originale. Le due scelte di grafica e musica sono indipendenti."
         ],
@@ -1485,7 +1501,8 @@ const guides = {
       {
         "title": "Schermo, lingua e aiuto",
         "paragraphs": [
-          "In Vista imposta la risoluzione, schermo intero, zoom fluido, movimento dei treni e dimensioni dei pannelli o della barra. I menu macOS seguono la lingua del sistema e quella del gioco è selezionabile separatamente.",
+          "Nelle preferenze imposta la risoluzione, schermo intero, zoom fluido, movimento dei treni e dimensioni dei pannelli o della barra. I menu macOS seguono la lingua del sistema e quella del gioco è selezionabile separatamente.",
+          "Attiva «Barra in basso» nelle preferenze per fissare la barra degli strumenti lungo tutto il bordo inferiore. Disattiva l’opzione per ripristinare la barra verticale mobile. La data, l’ora e i contanti compaiono a destra nella barra inferiore. Gli importi nella barra dei menu vengono nascosti.",
           "Apri Aiuto per leggere questa guida illustrata, cercare argomenti e cambiare lingua. Usa meno e più o Comando-meno/Comando-uguale per ingrandire o ridurre. Comando-0 ripristina le dimensioni originali.",
           "Se disponi dei manuali OCR preparati localmente, puoi aprirli da Aiuto. I PDF originali e i supplementi si importano dal tuo ZIP Macintosh e restano nella tua cartella Application Support."
         ],
@@ -1550,7 +1567,8 @@ const guides = {
       {
         "title": "Vista, salvataggio e prova",
         "paragraphs": [
-          "Usa tasti freccia, trascinamento destro, zoom con la rotella e rotazione come nel gioco moderno. La risoluzione, schermo intero, grafica e lingua si trovano in Vista o nel menu macOS.",
+          "Usa tasti freccia, trascinamento destro, zoom con la rotella e rotazione come nel gioco moderno. La risoluzione, schermo intero, grafica e lingua si trovano nelle preferenze.",
+          "Attiva «Barra in basso» nelle preferenze per fissare la barra degli strumenti lungo tutto il bordo inferiore. Disattiva l’opzione per ripristinare la barra verticale mobile.",
           "Salva lo scenario da File in una cartella personale fuori dalla cache GameData generata. Usa un nome diverso per ogni progetto.",
           "Apri la mappa salvata in A-Train III e controlla i primi servizi e le finanze iniziali. Torna a Construction Set per perfezionare il disegno. In Aiuto puoi cercare, cambiare lingua e ingrandire il testo."
         ],

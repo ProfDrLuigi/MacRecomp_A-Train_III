@@ -15,7 +15,7 @@ static SDL_Rect panel_title(SDL_Rect src,SDL_Rect dst){
 #define CREAM 0xfffff1cbU
 #define GOLD 0xffffca42U
 #define RULE 0xffdfcfacU
-typedef struct { SDL_Rect screen,guest; uint32_t owner; } PanelHit;
+typedef struct { SDL_Rect screen,guest; uint32_t owner; int action; } PanelHit;
 static PanelHit panel_hits[512];
 static unsigned hit_count;
 static SDL_Rect inset(SDL_Rect a,int i){return (SDL_Rect){a.x+i,a.y+i,a.w-2*i,a.h-2*i};}
@@ -99,13 +99,13 @@ static SDL_Rect panel_box(const Panel *p,int x,int y,int w,int h){
 }
 static void panel_hit(const Panel *p,SDL_Rect b,int x,int y,int w,int h){
     if(hit_count<sizeof panel_hits/sizeof *panel_hits)
-        panel_hits[hit_count++]=(PanelHit){b,{p->src.x+x,p->src.y+y,w,h},p->owner};
+        panel_hits[hit_count++]=(PanelHit){b,{p->src.x+x,p->src.y+y,w,h},p->owner,0};
 }
 static int panel_mouse(uint32_t owner,SDL_Rect dest,int *x,int *y){
-    if(!mr_houses_enabled||!inside_rect(dest,*x,*y))return 0;
+    if(!inside_rect(dest,*x,*y))return 0;
     for(int i=(int)hit_count-1;i>=0;i--){
         PanelHit hit=panel_hits[i];
-        if(hit.owner==owner&&map_coordinates(hit.guest,hit.screen,x,y))return 1;
+        if(!hit.action&&hit.owner==owner&&map_coordinates(hit.guest,hit.screen,x,y))return 1;
     }
     return 0;
 }
@@ -671,6 +671,50 @@ static void panel_advisor(Panel *p,int portrait){
         }
     }
 }
+#include "preferences.inc"
+
+// About and the balance sheet have identical bounds. Credits carry
+// a version heading and two page controls, and keep their original names.
+static int about_panel(Panel *p,const char *title){
+    if(p->src.w!=396||p->src.h!=276||!title||strncmp(title,"A-Train ",8))return 0;
+    int japan=0;
+    for(int i=0;i<p->count;i++)
+        if(p->labels[i].box.top==257&&!strcmp(p->labels[i].text,"USA"))japan=1;
+    SDL_Rect bar=panel_title(p->src,p->dst);
+    frame_panel(p->dst,bar,sat_string(title),0,1);
+    panel_hit(p,p->dst,2,2,1,1);
+    panel_hit(p,panel_close_box(bar),118,262,1,1);
+    panel_table(p,6,24,384,222);
+    // Headings and names have different original baselines. Align them
+    // on a shared grid without moving the continuation lines into roles.
+    for(int i=0;i<p->count;i++){
+        MRInfoLabel *l=p->labels+i;
+        int y=l->box.top;
+        const char *text=sat_string(l->text);
+        if(y<16)continue;
+        if(y>=251){
+            int next=l->layout.left>200;
+            SDL_Rect b=panel_box(p,next?288:6,250,102,21);
+            well(b,next?PRIMARY:PAPER);
+            sat_caption(inset(b,b.h/7),next?text:sat_string("Close"),MR_TEXT_CENTER,INK);
+            panel_hit(p,b,next?282:118,262,1,1);
+        }else if(y>=230){
+            panel_rule(p,12,229,372);
+            sat_caption(panel_box(p,12,231,372,12),text,MR_TEXT_CENTER,INK);
+        }else if(l->alignment==MR_TEXT_CENTER){
+            int top=y==86?88:24;
+            panel_heading(p,6,top,384,15);
+            sat_caption(panel_box(p,11,top+1,374,13),text,MR_TEXT_CENTER,INK);
+        }else{
+            int role=l->alignment==MR_TEXT_RIGHT;
+            int row=japan?47+18*((y-64)/14):y<86?40+12*((y-34)/12):104+11*((y-100)/12);
+            int split=japan?151:131;
+            SDL_Rect b=panel_box(p,role?12:split+6,row,role?split-14:378-split,japan?15:11);
+            sat_caption(b,text,role?MR_TEXT_RIGHT:MR_TEXT_LEFT,role?0xff397067:INK);
+        }
+    }
+    return 1;
+}
 static void panel_generic(Panel *p,int bank){
     int w=p->src.w,h=p->src.h;
     if(bank){
@@ -713,7 +757,11 @@ static void panel_generic(Panel *p,int bank){
     }
 }
 #include "editor_skin.inc"
-static int draw_modern_panel(MRWindowOverlay window,SDL_Rect source,SDL_Rect dest){
+static int draw_custom_panel(MRWindowOverlay window,SDL_Rect source,SDL_Rect dest){
+    if(preferences_shape(source,window.owner)){
+        Panel pref={.owner=window.owner,.src=source,.dst=dest};
+        return preferences_panel(&pref);
+    }
     if(!mr_houses_enabled||!modern_toolbar()||source.h<45||source.w<75)return 0;
     static MRInfoLabel labels[1024];
     Panel panel={window.owner,source,dest,mr_info_labels(window.owner,labels,1024),labels};
@@ -745,7 +793,7 @@ static int draw_modern_panel(MRWindowOverlay window,SDL_Rect source,SDL_Rect des
             }
         }
     }
-    if(save_panel(p))return 1;
+    if(save_panel(p)||about_panel(p,title))return 1;
     int adviser=portrait&&!(w==396&&h==300);
     if(!title&&!window.floating)return 0;
     if(!title)title="A-Train";
@@ -816,6 +864,7 @@ static int panel_close_click(int x,int y){
     for(int i=n-1;i>=0;i--){
         SDL_Rect src,dst;
         if(!overlay_rects(windows+i,&src,&dst)||!inside_rect(dst,x,y))continue;
+        if(preferences_shape(src,windows[i].owner))return 0; // mapped to Cancel
         SatLayout a;SDL_Rect title=dst;
         if(sat_layout(windows+i,&a))title=a.title;else title=panel_title(src,dst);
         if(!inside_rect(panel_close_box(title),x,y))return 0;

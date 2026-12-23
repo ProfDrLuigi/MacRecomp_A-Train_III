@@ -6,8 +6,8 @@ static int sat_layout(const MRWindowOverlay *o,SatLayout *a){
     int top=(int)(20*ui_scale)+12,pad=12,header=(int)(22*ui_scale+.5);
     int left=window_width/8;
     SDL_Rect src,body;
-    if(toolbar_rect(&src,&body)&&body.x<window_width/4)left=body.x+body.w+14;
-    int h=window_height-top-header-3*pad;
+    if(!toolbar_bottom&&toolbar_rect(&src,&body)&&body.x<window_width/4)left=body.x+body.w+14;
+    int h=map_floor()-top-header-3*pad;
     int list_height=mr_editor_mode?179:164;
     int list=(int)fmin(142*ui_scale,fmin(h*142./(list_height+24),window_width*.29));
     if(window_width-left-list-4*pad<200)left=pad;

@@ -34,7 +34,7 @@ static void follow_train(void){
 }
 static SDL_Rect ride_box(void){
     int h=(int)(25*ui_scale),w=(int)fmin(window_width-12,7.8*h);
-    int x=(window_width-w)/2,y=window_height-h-14;
+    int x=(window_width-w)/2,y=map_floor()-h-14;
     if(ride_offer>=0){
         x=(int)fmax(6,fmin(window_width-w-6,offer_x-w/2));
         y=offer_y-h-16;

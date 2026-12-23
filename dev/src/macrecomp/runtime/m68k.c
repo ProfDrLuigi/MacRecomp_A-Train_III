@@ -499,7 +499,7 @@ void m68k_call(uint32_t addr) {
     MRTrainDrawCall motion_call;
     int observe_motion=(mr_train_motion_enabled&&addr==mr_train_display_entry)||
                        (addr==mr_train_movement_entry&&(mr_train_motion_enabled||addr==0x2586bc))||
-                       ((mr_train_motion_enabled||mr_houses_enabled)&&addr==mr_train_blit_entry)||
+                       (addr==mr_train_blit_entry&&(mr_train_motion_enabled||mr_houses_enabled||!mr_lot_boundaries))||
                        (mr_houses_enabled&&addr==mr_train_direction_entry);
     if(observe_motion){
         motion_call.kind=0;

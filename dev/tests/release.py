@@ -46,7 +46,8 @@ def unpack(release, tmp):
     root = app / "Contents"
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     info = plistlib.loads((root / "Info.plist").read_bytes())
-    assert info["CFBundleShortVersionString"] == "1.0.1"
+    assert info["CFBundleShortVersionString"] == "1.0.2"
+    assert info["CFBundleVersion"] == "4"
     assert info["CFBundleLocalizations"] == ["en","de","fr","es","ja","zh-Hans","nl","el","it"]
     assert info["LSMinimumSystemVersion"] == "11.0"
     assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]

@@ -2,6 +2,7 @@
  * scrolls and draws the scene in order using a matching indexed silhouette.
  * A per-pixel atlas address follows that same path up to presentation. */
 #include "macrecomp/residential.h"
+#include "macrecomp/toolbox.h"
 #include "window_lighting.h"
 #include "rail_topology.h"
 #include "macrecomp/rail_geometry.h"
@@ -58,6 +59,10 @@ MRMapTransform mr_map_transform;
 uint64_t *mr_house_buffer;
 static uint64_t *placed;
 static SDL_Texture *texture,*buffers[8];
+// Keep each resolution on the renderer once requested. Zooming back and
+// forth must not destroy the live atlas before a replacement is available.
+static SDL_Texture *atlases[4];
+static int atlas_premultiplied[4];
 static int tex_scale,level=-1,lamps=-1,dirty,trace;
 static uint64_t dusk_ms;
 static unsigned night_number;
@@ -84,7 +89,10 @@ int mr_visible_lot(int x,int y){
     return (int)visible_cell[y*STRIDE+x]-1;
 }
 uint16_t *mr_lot_cell;
-static uint8_t station_base[272];
+static uint8_t ground_base[MR_BASE_TILES];
+static int runway_tile(unsigned n){return n>=390&&n<=393;}
+static int airport_building(unsigned n){return n>=386&&n<=389;}
+static int material_stack(unsigned n){return n>=276&&n<=283;}
 static int lawn_texel(RGBA p){
     return p.a==255&&p.g==p.r+24&&p.g>p.b+78&&p.g<p.b+102;
 }
@@ -346,7 +354,9 @@ static int read_art(void){
             alpha+=a;
         }
         if((indices[k+1]==7)!=(mr_vehicle_tile(k/1024)?alpha==0:alpha<64*255))return 0;
-        mr_house_edge[k+1]=indices[k+1]==7&&alpha!=0;
+        // Isolated lamps outside the runway diamond interrupt the diagonal
+        // between two ground tiles. Place them separately on the pavement.
+        mr_house_edge[k+1]=indices[k+1]==7&&alpha!=0&&!runway_tile(k/1024);
     }
     // Match the flat grass mat at the outer edge of the two older sets.
     // The exported and embedded building sheets remain byte-identical.
@@ -366,18 +376,25 @@ static int read_art(void){
     // The station is drawn separately at the platform edge. Only paint
     // the ground diamond in the modern backing bitmap. An opaque copy of
     // the unshifted roof would otherwise erase rails and cars behind it.
-    for(int id=252;id<272;id++)if(mr_station_tile(id)){
+    // Give stacked crates the same flat backing as an empty depot. The
+    // stack and the freight car then change on the same display frame,
+    // including the part of a tall stack above the ground diamond.
+    // Airport structures also need a clean floor. Draw their full alpha
+    // silhouettes in depth order rather than clipping to the old lot mask.
+    for(int id=252;id<=389;id++)if(mr_station_tile(id)||material_stack(id)||airport_building(id)){
+        int base=material_stack(id)?251:0;
         unsigned char *proxy=sprites.proxy[id];
         int end=512;
         while(end&&proxy[end-1]==0x77)end--;
         int offset=(end+15)/16-15; // same bottom anchor as the art packer
         if(offset<0||offset>17)return 0;
-        station_base[id]=offset;
+        ground_base[id]=offset;
         memset(proxy,0x77,512);
-        memcpy(proxy+offset*16,sprites.proxy[0],15*16);
+        memcpy(proxy+offset*16,sprites.proxy[base],15*16);
         memset(indices+1+id*1024,7,1024);
-        memcpy(indices+1+id*1024+offset*32,indices+1,15*32);
+        memcpy(indices+1+id*1024+offset*32,indices+1+base*1024,15*32);
         memset(mr_house_edge+1+id*1024,0,1024);
+        if(base)continue;
         for(int y=0;y<256;y++)for(int x=0;x<256;x++)
             if(lawn_texel(sprites.art[0][id][y][x]))
                 sprites.art[0][id][y][x].a=sprites.art[1][id][y][x].a=0;
@@ -397,7 +414,10 @@ void mr_houses_enable(int on){
         for(unsigned n=0;n<COUNT;n++)if(preview_textures[n]){
             SDL_DestroyTexture(preview_textures[n]);preview_textures[n]=NULL;
         }
-        if(texture)SDL_DestroyTexture(texture);
+        for(int i=0;i<4;i++){
+            if(atlases[i])SDL_DestroyTexture(atlases[i]);
+            atlases[i]=NULL;
+        }
         texture=NULL;tex_scale=0;
         for(int i=0;i<8;i++)if(buffers[i]){SDL_DestroyTexture(buffers[i]);buffers[i]=NULL;}
         if(glass)SDL_DestroyTexture(glass);
@@ -423,6 +443,11 @@ uint32_t mr_house_source(uint32_t source,unsigned *slot,unsigned cell){
     if(!base||base>=M.memsize||M.memsize-base<(FIRST+MR_BASE_TILES)*512u)return source;
     uint32_t start=base+FIRST*512u;
     if(source<start||source-start>=MR_BASE_TILES*512u||(source-start)%512)return source;
+    if(!mr_houses_enabled){
+        // Original grass tiles 2 and 3 include the dotted lot outline.
+        unsigned tile=(source-start)/512;
+        return !mr_lot_boundaries&&(tile==2||tile==3)?source-2*512:source;
+    }
     if(!proxy_base){
         proxy_base=mr_alloc(sizeof sprites.proxy);
         if(!proxy_base)return source;
@@ -888,23 +913,28 @@ static void stage_art(void *ctx,size_t index){
 #include "material_yards.inc"
 static int prepare_atlas(SDL_Renderer *ren,int scale,const SDL_Rect *view){
     int tile=32*scale,pitch=tile+2;
-    static int premultiplied;
-    if(!texture||tex_scale!=scale){
-        if(texture)SDL_DestroyTexture(texture);
-        texture=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,COLS*pitch,ROWS*pitch);
-        if(!texture)return 0;
+    int index=scale==8?3:scale==4?2:scale==2?1:0;
+    if(!atlases[index]){
+        SDL_Texture *t=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STATIC,COLS*pitch,ROWS*pitch);
+        if(!t)return 0;
         SDL_BlendMode blend=SDL_ComposeCustomBlendMode(
             SDL_BLENDFACTOR_ONE,SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,SDL_BLENDOPERATION_ADD,
             SDL_BLENDFACTOR_ONE,SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,SDL_BLENDOPERATION_ADD);
-        premultiplied=SDL_SetTextureBlendMode(texture,blend)==0;
-        if(!premultiplied)SDL_SetTextureBlendMode(texture,SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(texture,SDL_ScaleModeLinear);
-        tex_scale=scale;dirty=1;
+        atlas_premultiplied[index]=SDL_SetTextureBlendMode(t,blend)==0;
+        if(!atlas_premultiplied[index])SDL_SetTextureBlendMode(t,SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t,SDL_ScaleModeLinear);
+        atlases[index]=t;
     }
+    if(texture!=atlases[index]){
+        texture=atlases[index];tex_scale=scale;dirty=1;
+    }
+    int premultiplied=atlas_premultiplied[index];
     // Light changes invalidate colours, not the set of occupied texels.
     // Upload each visible type once, before the first draw using the atlas.
     if(dirty)memset(current_art,0,sizeof current_art);
     unsigned char need[COUNT]={1,1};need[184]=need[251]=1;
+    // The old stock may have disappeared from the map during braking.
+    for(int i=276;i<=283;i++)need[i]=1;
     for(int y=0;y<view->h;y++){
         const uint64_t *row=placed+(view->y+y)*STRIDE+view->x;
         for(int x=0;x<view->w;x++){
@@ -1002,7 +1032,7 @@ static BufferStop stops[8192];
 static unsigned stop_count;
 static float buffer_dx,buffer_dy;
 static uint8_t stop_seen[64*112];
-static int stockyard(unsigned n){return n==218||n==219||(n>=276&&n<=283);}
+static int stockyard(unsigned n){return n==218||n==219||material_stack(n);}
 static void find_stops(const uint8_t *map,unsigned cell,unsigned tile,int x,int y){
     if(!cell||cell>64*112||stop_seen[cell-1])return;
     unsigned raw=mr_track_raw(map,cell-1);
@@ -1026,8 +1056,22 @@ static void flush_edges(SDL_Renderer *renderer){
     if(edge_count)mr_map_geometry(renderer,NULL,edge_vertices,edge_count,NULL,0);
     edge_count=0;
 }
+// The four runway tiles share one diagonal in the art sheet. Use the same
+// 32 x 15 reflection for the marking, the edge texels and their antialiasing.
+static void runway_uv(unsigned n,float *x,float *y){
+    int turn=n==392?(4-mr_map_turn)&3:mr_map_turn; // terminal spur
+    if(turn>=2)*x=32-*x;
+    if(turn==1||turn==2)*y=15-*y;
+}
 static RGBA lot_sample(unsigned a,int t){
-    return sprites.art[t][a/1024][(a/32%32)*8+4][a%32*8+4];
+    unsigned n=a/1024;
+    int x=a%32,y=a/32%32;
+    if(runway_tile(n)&&mr_map_turn&&y<15){
+        float u=x+.5f,v=y+.5f;
+        runway_uv(n,&u,&v);
+        x=(int)u;y=(int)v;
+    }
+    return sprites.art[t][n][y*8+4][x*8+4];
 }
 static unsigned storage_slot(unsigned n,int pos){
     return (n==1||n==3)&&visible_cell&&paved_storage(visible_cell[pos])?251:n;
@@ -1040,7 +1084,7 @@ static int ground_color(unsigned a,SDL_Color *c){
     RGBA p=lot_sample(a,0);
     if(p.a!=255)return 0;
     int yard=n==251||(n>=276&&n<=283&&abs((int)p.r-p.g)<=7&&p.g-p.b<=12);
-    if(n>=60&&!(n>=394&&n<MR_BASE_TILES)&&!(n>=172&&n<188)&&!yard&&!lawn_texel(p))return 0;
+    if(n>=60&&!(n>=390&&n<MR_BASE_TILES)&&!(n>=172&&n<188)&&!yard&&!lawn_texel(p))return 0;
     RGBA q=lot_sample(a,1);
     *c=(SDL_Color){mix(p.r,q.r,level),mix(p.g,q.g,level),mix(p.b,q.b,level),255};
     return 1;
@@ -1053,8 +1097,11 @@ static CropJoin crop_row[2][STRIDE/2];
 static int crop_count[2];
 static SDL_Vertex crop_vertex(unsigned address,int offset,float row,float x,float y,int alpha){
     int pitch=32*tex_scale+2;
-    float u=(address/1024%COLS*pitch+1+(address%32+offset)*tex_scale)/(float)(COLS*pitch);
-    float v=(address/1024/COLS*pitch+1+(address/32%32+row)*tex_scale)/(ROWS*pitch);
+    unsigned n=address/1024;
+    float tx=address%32+offset,ty=address/32%32+row;
+    if(runway_tile(n)&&mr_map_turn)runway_uv(n,&tx,&ty);
+    float u=(n%COLS*pitch+1+tx*tex_scale)/(COLS*pitch);
+    float v=(n/COLS*pitch+1+ty*tex_scale)/(ROWS*pitch);
     SDL_Color color={alpha,alpha,alpha,alpha};
     return (SDL_Vertex){{x,y},color,{u,v}};
 }
@@ -1090,12 +1137,15 @@ static void ground_edges(SDL_Renderer *ren,int pos,int start,int end,int y,unsig
         if(b/1024>=COUNT||abs((int)(a%32)-(int)(b%32))!=16||
            (placed[pos+STRIDE+x+1]&MR_ART_MASK)!=b+2)continue;
         unsigned original_b=b;
+        if(airport_building(a/1024))a=a%1024-32*ground_base[a/1024];
+        if(airport_building(b/1024))b=b%1024-32*ground_base[b/1024];
         a=storage_slot(a/1024,pos+x)*1024+a%1024;
         b=storage_slot(b/1024,pos+STRIDE+x)*1024+b%1024;
         // Periodic fields already join across the mask. Flat colour
         // triangles would interrupt rows that continue into the next lot.
         if(a/1024==b/1024&&(a/1024<=3||a/1024==48||a/1024==251||
                              (a/1024>=172&&a/1024<180)))continue;
+        if(runway_tile(a/1024)&&runway_tile(b/1024))continue;
         if(a/1024>=184&&a/1024<=187&&b/1024>=184&&b/1024<=187)continue;
         // Grass texture varies even within a tile. Do not flatten its
         // natural variation into little triangles along a shared lawn.
@@ -1104,7 +1154,8 @@ static void ground_edges(SDL_Renderer *ren,int pos,int start,int end,int y,unsig
         if(!ground_color(a,&t)||!ground_color(b,&u))continue;
         if(covered(original_b+1,pos+STRIDE+x,below[x],interpolating)||
            covered(original_b+2,pos+STRIDE+x+1,below[x+1],interpolating))continue;
-        if((a/1024>=172&&a/1024<184)||(b/1024>=172&&b/1024<184)){
+        if(runway_tile(a/1024)||runway_tile(b/1024)||
+           (a/1024>=172&&a/1024<184)||(b/1024>=172&&b/1024<184)){
             if(!mr_lot_boundaries){
                 if(a/1024==2||a/1024==3)a-=2048;
                 if(b/1024==2||b/1024==3)b-=2048;
@@ -1147,11 +1198,24 @@ void mr_car_strip(SDL_Renderer *ren,unsigned n,float x,float y,float w,float h,f
     atlas_rect(ren,x,y,w,h,n%COLS*pitch+1+u*tex_scale,n/COLS*pitch+1+v*tex_scale,a*tex_scale,b*tex_scale);
 }
 void mr_car_submit(SDL_Renderer *ren){atlas_flush(ren);}
-static Habitat deck_lots[1024];
+static Habitat deck_lots[LAND_CELLS];
+// Reuse one amber lens from the sheet at even intervals, just inside
+// the two long edges. The light mask no longer cuts holes in the grass.
+static void runway_lamps(SDL_Renderer *ren,Habitat d,float dx,float dy){
+    int pitch=32*tex_scale+2;
+    float u=(d.tile%COLS)*pitch+1+9.f*tex_scale;
+    float v=(d.tile/COLS)*pitch+1+.45f*tex_scale;
+    int slope=mr_map_turn&1?1:-1;
+    for(int s=-1;s<=1;s+=2)for(int j=-4;j<=4;j+=8){
+        float x=d.x+16+j+s*6.6f;
+        float y=d.y+7.5f+.5f*slope*(j-s*6.6f);
+        atlas_rect(ren,(x-.8f)*dx,(y-.65f)*dy,1.6f*dx,1.3f*dy,u,v,1.6f*tex_scale,1.3f*tex_scale);
+    }
+}
 static uint8_t deck_seen[64*112];
 static int deck_depth(const void *a,const void *b){
     const Habitat *u=a,*v=b;
-    return (u->y+(int)(u->tile>=260))-(v->y+(int)(v->tile>=260));
+    return (u->y+ground_base[u->tile])-(v->y+ground_base[v->tile]);
 }
 // Replay complete platforms at a shared distance from the track. The
 // underlying QuickDraw grid can hide part of a neighbouring sprite, so
@@ -1162,9 +1226,25 @@ static void stations(SDL_Renderer *ren,const SDL_Rect *view,float dx,float dy,in
     for(int i=0;i<decks;i++){
         Habitat d=deck_lots[i];
         unsigned n=d.tile;
+        if(n==388){
+            atlas_flush(ren);
+            mr_airport_bay(d.x,d.y,d.cell-1);
+            continue;
+        }
+        if(airport_building(n)){
+            // The tower, hangar and offices meet the apron along the
+            // original 8x alpha edges, even across a shared tile boundary.
+            for(int j=0;j<32;j++){
+                atlas_rect(ren,d.x*dx,(d.y+j)*dy,32*dx,dy,
+                           (n%COLS)*pitch+1,(n/COLS)*pitch+1+j*tex_scale,32*tex_scale,tex_scale);
+                if(active&&last_room[n]>first_room[n])
+                    light_span(ren,n,d.cell,ms-dusk_ms,0,j,32,d.x,d.y+j,dx,dy,1);
+            }
+            continue;
+        }
         // Leave the raised edge of the track bed clear as it enters
         // a bend. Shift the entire platform including its lamps together.
-        int normal=n&2?-2:2;
+        int normal=material_stack(n)?0:n&2?-2:2;
         int left=d.x+(n%2?2:-2)*normal,top=d.y+normal;
         int own=d.cell-1;
         for(int j=0;j<32;j++){
@@ -1359,23 +1439,31 @@ void mr_buffer_foreground(SDL_Renderer *ren,const SDL_Rect *view,int px,int py){
         }
     }
 }
-void mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *frame,int interpolating){
+int mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *frame,int interpolating){
     stop_count=0;
-    if(!mr_houses_enabled||level<0)return;
+    if(!mr_houses_enabled)return 1;
+    if(level<0)return 0;
 
     int w=view->w,h=view->h,lw,lh,ow,oh;
-    if(view->x<0||view->y<0||w<1||h<1||view->x+w>QD_W||view->y+h>QD_H)return;
-    if(SDL_GetRendererOutputSize(ren,&ow,&oh))return;
+    if(view->x<0||view->y<0||w<1||h<1||view->x+w>QD_W||view->y+h>QD_H)return 0;
+    if(SDL_GetRendererOutputSize(ren,&ow,&oh))return 0;
     SDL_RenderGetLogicalSize(ren,&lw,&lh);
     if(lw<=0||lh<=0){lw=ow;lh=oh;}
     int scale=ow>=w*6?8:ow>=w*3?4:ow*2>=w*3?2:1;
     int refresh=dirty||!texture||scale!=tex_scale;
     int active=lamps>0&&visible_cell&&prepare_glass(ren);
-    if(!prepare_atlas(ren,scale,view))return;
+    // A device may reject a large texture or an upload. Use a smaller
+    // modern atlas for this frame, including its matching UV coordinates.
+    while(!prepare_atlas(ren,scale,view)){
+        if(trace)fprintf(stderr,"[housing] atlas %dx unavailable: %s\n",scale,SDL_GetError());
+        if(scale==1)return 0;
+        scale/=2;
+        refresh=1;
+    }
     uint32_t now=(uint32_t)mr_scene_ticks();
     fountains(scale,refresh,now);
+    int tower_x=0,tower_y=0,tower_visible=0;
     int decks=0;memset(deck_seen,0,sizeof deck_seen);
-    Habitat waiting[50];int waiting_count=0;
     int habitat_count=0;cows=pond_ducks=0;
     int marks=0,birds=0,fountain_count=0;duck_count=water_total=water_batch=0;
     SDL_BlendMode saved;SDL_GetRenderDrawBlendMode(ren,&saved);
@@ -1406,23 +1494,38 @@ void mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fra
             int start=x++;
             while(x<last&&((placed[pos+x]>>shift)&MR_ART_MASK)==k+(x-start)&&
                   !covered(k+(x-start),pos+x,line[x],interpolating))x++;
+            if((airport_building(n)||runway_tile(n))&&visible_cell){
+                unsigned c=visible_cell[pos+start];
+                if(c&&c<=LAND_CELLS&&!deck_seen[c-1]){
+                    deck_seen[c-1]=1;
+                    deck_lots[decks++]=(Habitat){start-(int)tx,y-(int)ty,c,n};
+                }
+            }
+            if(n==386&&start-(int)tx+19>=0&&start-(int)tx+9<w){
+                tower_x=start-(int)tx;tower_y=y-(int)ty;tower_visible=1;
+            }
             if(mr_station_tile(n)){
                 int solid=indices[k]!=7;
                 for(int q=start+1;q<x;q++)if((indices[k+q-start]!=7)!=solid){x=q;break;}
                 if(!solid)continue;
                 int cx=start-(int)tx,cy=y-(int)ty;
                 unsigned c=visible_cell?visible_cell[pos+start]:0;
-                if(c&&c<=64*112&&!deck_seen[c-1]&&decks<1024){
+                if(c&&c<=64*112&&!deck_seen[c-1]){
                     deck_seen[c-1]=1;
                     deck_lots[decks++]=(Habitat){cx,cy,c,n};
                 }
             }
-            if(!shift&&interpolating&&visible_cell&&(n==251||(n>=280&&n<=283))&&
-               tx<=16&&tx+x-start>16&&ty==7&&waiting_count<50){
-                unsigned cell=visible_cell[pos+start+16-tx],slot=mr_approach_stock(cell);
-                if(slot&&slot!=n){
-                    int base=n==251?15:n<282?18:23;
-                    waiting[waiting_count++]=(Habitat){start-(int)tx,y-(int)ty+base-(slot<282?18:23),cell,slot};
+            if(visible_cell&&(n==251||material_stack(n)||n==1||n==3)){
+                unsigned c=visible_cell[pos+start];
+                if(c&&c<=LAND_CELLS&&!deck_seen[c-1]){
+                    unsigned held=interpolating?mr_approach_stock(c):0;
+                    unsigned slot=held?held:n;
+                    if(material_stack(slot)){
+                        int left=start-(int)tx,top=y-(int)ty+ground_base[n]-ground_base[slot];
+                        deck_seen[c-1]=1;
+                        deck_lots[decks++]=(Habitat){left,top,c,slot};
+                    }
+                    if(held)deck_seen[c-1]=1;
                 }
             }
             if(!shift&&y+1<h&&x-start>=2)
@@ -1458,7 +1561,9 @@ void mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fra
                     }
                 }
             }
-            if(mr_station_tile(n)&&visible_cell){ty-=station_base[n];n=0;}
+            if((mr_station_tile(n)||material_stack(n)||airport_building(n))&&visible_cell){
+                ty-=ground_base[n];n=material_stack(n)?251:0;
+            }
             if(active&&last_room[n]>first_room[n]){
                 // Occluded and recovered rows may belong to a different
                 // map cell. Seed all spans from the same sprite anchor.
@@ -1476,19 +1581,24 @@ void mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fra
             n=storage_slot(n,pos+start);
             if(!mr_lot_boundaries&&(n==2||n==3))n-=2;
             if(visible_cell&&(n==185||n==186))n=184; // pasture without the two baked-in animals
-            float s=(n%COLS*pitch+1+tx*scale)*du,t=(n/COLS*pitch+1+ty*scale)*dv;
-            float u=s+(x-start)*scale*du,v=t+scale*dv;
+            float left=tx,top=ty,right=left+(x-start),bottom=top+1;
+            if(runway_tile(n)&&mr_map_turn){
+                runway_uv(n,&left,&top);
+                runway_uv(n,&right,&bottom);
+            }
+            float s=(n%COLS*pitch+1+left*scale)*du,t=(n/COLS*pitch+1+top*scale)*dv;
+            float u=s+(right-left)*scale*du,v=t+(bottom-top)*scale*dv;
             SDL_Vertex *p=vertices+count*4;
             p[0]=(SDL_Vertex){{x0,y0},white,{s,t}};
             p[1]=(SDL_Vertex){{x1,y0},white,{u,t}};
             p[2]=(SDL_Vertex){{x1,y1},white,{u,v}};
             p[3]=(SDL_Vertex){{x0,y1},white,{s,v}};
             found+=x-start;
-            if(++count==BATCH){if(!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return;}count=0;}
+            if(++count==BATCH){if(!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return 0;}count=0;}
         }
         if(!shift&&y)draw_crop_row(ren,y-1,dx,dy,ground_aa,&count);
       }
-      if(count&&!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return;}
+      if(count&&!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return 0;}
       count=0;
       if(pane_count){
           mr_map_geometry(ren,glass,panes,pane_count*4,triangles,pane_count*6);
@@ -1496,12 +1606,28 @@ void mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fra
       }
     }
     flush_edges(ren);
-    for(int i=0;i<waiting_count;i++){
-        Habitat d=waiting[i];
-        atlas_rect(ren,d.x*dx,d.y*dy,32*dx,32*dy,(d.tile%COLS)*pitch+1,(d.tile/COLS)*pitch+1,32*scale,32*scale);
+    // A cached indexed bitmap can survive an invalidated tile pass.
+    // Ask the game to rebuild the map once instead of showing the proxy.
+    static int awaiting_tiles;
+    if(!found){
+        SDL_SetRenderDrawBlendMode(ren,saved);
+        if(!awaiting_tiles&&mr_map_frame_ready()){
+            mr_refresh_map();
+            awaiting_tiles=1;
+        }
+        return 0;
     }
-    if(waiting_count)atlas_flush(ren);
+    awaiting_tiles=0;
+    int buildings=0;
+    for(int i=0;i<decks;i++){
+        if(runway_tile(deck_lots[i].tile))runway_lamps(ren,deck_lots[i],dx,dy);
+        else deck_lots[buildings++]=deck_lots[i];
+    }
+    decks=buildings;
+    atlas_flush(ren);
+    mr_runway_flight(1);
     if(decks)stations(ren,view,dx,dy,decks,lighting_ms,active);
+    if(tower_visible)mr_tower_roof(tower_x,tower_y);
     buffer_dx=dx;buffer_dy=dy;
     if(stop_count)draw_buffers(ren,view,dx,dy,0);
     // Emit all water details after the last terrain batch, including
@@ -1530,6 +1656,7 @@ void mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fra
         last_log=lighting_ms;
     }
     if(trace&&found)fprintf(stderr,"[housing] frame=%u hour=%d light=%d blocks=%d view=%dx%d motion=%d scale=%d\n",SDL_GetTicks(),mr_game_hour(),level,found,w,h,mr_train_motion_enabled,scale);
+    return 1;
 }
 
 /* Reuse the visible facade texture for reflected light. A depth estimate

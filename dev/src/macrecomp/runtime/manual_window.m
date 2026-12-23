@@ -179,11 +179,10 @@ static NSString *localized(NSString *en,NSString *de,NSString *fr,NSString *es){
 @end
 
 static ATrainManual *manual;
-static NSMenuItem *manualItem,*helpParent,*viewParent,*languageParent,*englishManual,*frenchManual,*guideItem,*preparedItem,*addendumItem;
+static NSMenuItem *manualItem,*helpParent,*languageParent,*englishManual,*frenchManual,*guideItem,*preparedItem,*addendumItem;
 void mr_menu_language_changed(void){
     if(!manualItem)return;
     languageParent.title=languageParent.submenu.title=mr_host_menu_title(@"Language");
-    viewParent.title=viewParent.submenu.title=mr_host_menu_title(@"Display");
     helpParent.title=helpParent.submenu.title=mr_host_menu_title(@"Help");
     manualItem.title=mr_host_menu_title(mr_editor_mode?@"Construction Set Help…":@"A-Train Help…");
     guideItem.title=mr_host_menu_title(@"Modern guide…");
@@ -191,20 +190,9 @@ void mr_menu_language_changed(void){
     englishManual.title=mr_host_menu_title(@"Original manual (PDF)…");
     addendumItem.title=mr_host_menu_title(@"Original addendum (PDF)…");
     frenchManual.title=mr_host_menu_title(@"French manual …");
-    NSMenu *m=viewParent.submenu;
-    m.itemArray[0].title=m.itemArray[0].submenu.title=mr_host_menu_title(@"Resolution");
-    [m itemWithTag:5].title=mr_host_menu_title(@"Full screen");
-    [m itemWithTag:6].title=mr_host_menu_title(@"Smooth zoom");
-    [m itemWithTag:9].title=mr_host_menu_title(@"Smooth train motion");
-    [m itemWithTag:10].title=mr_host_menu_title(@"Original graphics");
-    [m itemWithTag:17].title=mr_host_menu_title(@"Original music");
-    [m itemWithTag:18].title=mr_host_menu_title(@"Modern music");
-    [m itemWithTag:14].title=mr_host_menu_title(@"Property lines");
-    [m itemWithTag:11].title=mr_host_menu_title(@"Modern graphics");
-    [m itemWithTag:16].title=mr_host_menu_title(@"Windows and Toolbar …");
 }
-void mr_install_manual(NSMenu *bar,NSMenuItem *view,NSMenuItem *lang){
-    viewParent=view;languageParent=lang;
+void mr_install_manual(NSMenu *bar,NSMenuItem *lang){
+    languageParent=lang;
     manual=[ATrainManual new];
     NSMenu *help=NSApp.helpMenu;
     if(!help||[bar indexOfItemWithSubmenu:help]<0){
