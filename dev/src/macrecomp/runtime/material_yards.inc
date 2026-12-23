@@ -1,0 +1,55 @@
+// CODE 1 represents both purchased land and an abandoned rail bed by 2.
+// Keep a display-only history in world coordinates, independent of scrolling,
+// the graphics mode, and which of the two removal tools made the change.
+#ifdef __APPLE__
+#include <sys/xattr.h>
+static const char lawn_attr[]="local.atrain.arm64.cleared-rails.v1";
+#endif
+enum { LAND_CELLS=64*112 };
+static uint8_t last_land[2*LAND_CELLS],rail_lawn[LAND_CELLS/8],storage[LAND_CELLS];
+void mr_storage_open(const char *path){
+    memset(last_land,0,sizeof last_land);
+    memset(storage,0,sizeof storage);
+#ifdef __APPLE__
+    if(path&&getxattr(path,lawn_attr,rail_lawn,sizeof rail_lawn,0,0)==sizeof rail_lawn)return;
+#endif
+    memset(rail_lawn,0,sizeof rail_lawn);
+}
+void mr_storage_save(const char *path){
+#ifdef __APPLE__
+    // Optional Finder metadata on the newly saved document. Keep the
+    // original resource fork byte-compatible with the classic game.
+    for(unsigned i=0;path&&i<sizeof rail_lawn;i++)if(rail_lawn[i]){
+        if(setxattr(path,lawn_attr,rail_lawn,sizeof rail_lawn,0,0))
+            fprintf(stderr,"Cannot save cleared-track display metadata\n");
+        break;
+    }
+#endif
+}
+void mr_storage_update(const uint8_t *map){
+    if(!map||!memcmp(last_land,map,sizeof last_land))return;
+    memset(storage,0,sizeof storage);
+    for(int cell=0;cell<LAND_CELLS;cell++){
+        unsigned raw=mr_track_raw(map,cell),bit=1u<<(cell&7);
+        if(raw!=2)rail_lawn[cell/8]&=~bit;
+        else if(mr_track_ports(mr_track_raw(last_land,cell)))rail_lawn[cell/8]|=bit;
+        // Station centre, both sizes. Search the same eight rings as
+        // freight handling, using doubled X on the staggered grid.
+        if(!((raw>=264&&raw<268)||(raw>=272&&raw<276)))continue;
+        int sy=cell/64,sx=2*(cell%64)+(sy&1);
+        for(int y=sy-16;y<=sy+16;y++){
+            if((unsigned)y>=112)continue;
+            int reach=16-abs(y-sy);
+            for(int u=sx-reach;u<=sx+reach;u+=2){
+                if((unsigned)u>=128)continue;
+                int lot=y*64+u/2;
+                if(mr_track_raw(map,lot)==2)storage[lot]=1;
+            }
+        }
+    }
+    memcpy(last_land,map,sizeof last_land);
+}
+static int paved_storage(unsigned one_based){
+    unsigned i=one_based-1;
+    return i<LAND_CELLS&&storage[i]&&!(rail_lawn[i/8]&(1u<<(i&7)));
+}

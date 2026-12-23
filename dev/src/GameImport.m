@@ -1,0 +1,268 @@
+// Offline importer for the fingerprinted Macintosh 1.0 disk set.
+#import <Foundation/Foundation.h>
+#import <CommonCrypto/CommonDigest.h>
+#include "GameImport.h"
+#include "MediaIndex.h"
+#include <sys/stat.h>
+#include <unistd.h>
+
+static NSURL *root;
+enum { DiskSize = 819200 };
+extern int show_launcher(void);
+
+static NSURL *at(NSString *name) { return [root URLByAppendingPathComponent:name]; }
+const char *game_path(const char *relative) {
+    // All callers open the file immediately or copy its name into the file table.
+    static char path[PATH_MAX];
+    @autoreleasepool {
+        NSURL *url = at([@"GameData" stringByAppendingPathComponent:@(relative)]);
+        if (![url getFileSystemRepresentation:path maxLength:sizeof path] || strlen(path)>=512) {
+            fprintf(stderr,"Game data path too long\n");
+            exit(2);
+        }
+    }
+    return path;
+}
+
+static NSString *digest(NSData *data) {
+    unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, hash);
+    NSMutableString *s = [NSMutableString string];
+    for (unsigned i=0;i<sizeof hash;i++) [s appendFormat:@"%02x",hash[i]];
+    return s;
+}
+
+// Read only one named member through a pipe. Never extract paths from a ZIP.
+// Cap the output even for duplicate entries and do not prompt for passwords.
+static NSData *member(NSURL *zip,NSString *name) {
+    NSTask *task=[NSTask new];
+    task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/unzip"];
+    task.arguments=@[@"-p",zip.path,name];
+    task.environment=@{@"LC_ALL":@"C"};
+    task.standardInput=task.standardError=NSFileHandle.fileHandleWithNullDevice;
+    NSPipe *pipe=[NSPipe pipe];
+    task.standardOutput=pipe;
+    if (![task launchAndReturnError:nil]) return nil;
+    NSData *data=[pipe.fileHandleForReading readDataOfLength:DiskSize+1];
+    [pipe.fileHandleForReading closeFile];
+    if (data.length>DiskSize && task.running) [task terminate];
+    [task waitUntilExit];
+    return !task.terminationStatus && data.length==DiskSize ? data : nil;
+}
+
+static NSData *regular(NSURL *file) {
+    struct stat s;
+    if(lstat(file.fileSystemRepresentation,&s) || !S_ISREG(s.st_mode) || s.st_size!=DiskSize) return nil;
+    return [NSData dataWithContentsOfURL:file];
+}
+
+static NSArray<NSData *> *read_disks(NSURL *url,NSString **error) {
+    NSMutableArray *data=[NSMutableArray array];
+    NSNumber *dir=nil;
+    [url getResourceValue:&dir forKey:NSURLIsDirectoryKey error:nil];
+    BOOL zipped=!dir.boolValue && [url.pathExtension.lowercaseString isEqual:@"zip"];
+    if (!dir.boolValue && [url.pathExtension.lowercaseString isEqual:@"dsk"])
+        url=url.URLByDeletingLastPathComponent;
+    for (int i=0;i<3;i++) {
+        NSString *name=@(disks[i].name);
+        NSData *bytes=zipped ? member(url,name) : regular([url URLByAppendingPathComponent:name]);
+        if (bytes.length!=DiskSize || ![digest(bytes) isEqual:@(disks[i].sha)]) {
+            *error=[NSString stringWithFormat:@"%@ is missing or does not match the supported Macintosh disk.",name];
+            return nil;
+        }
+        [data addObject:bytes];
+    }
+    return data;
+}
+
+static BOOL store_file(NSURL *url,NSData *data,NSString **error) {
+    NSError *issue=nil;
+    NSFileManager *fm=NSFileManager.defaultManager;
+    if (![fm createDirectoryAtURL:url.URLByDeletingLastPathComponent withIntermediateDirectories:YES
+                        attributes:@{NSFilePosixPermissions:@0700} error:&issue] ||
+        ![data writeToURL:url options:NSDataWritingAtomic error:&issue]) {
+        *error=issue.localizedDescription;
+        return NO;
+    }
+    return YES;
+}
+
+static NSURL *disk_folder(void) { return at(@"Disks"); }
+BOOL disks_ready(NSString **error) { return read_disks(disk_folder(),error)!=nil; }
+BOOL import_disks(NSURL *source,NSString **error) {
+    NSArray *data=read_disks(source,error);
+    if (!data) return NO; // no partial imports on validation failure
+    for(int i=0;i<3;i++) {
+        NSURL *dst=[disk_folder() URLByAppendingPathComponent:@(disks[i].name)];
+        if (![regular(dst) isEqual:data[i]] && !store_file(dst,data[i],error)) return NO;
+    }
+    return disks_ready(error);
+}
+
+// All offsets below come from the build-time index of the exact signed-off
+// disk hashes. Read from the same immutable bytes we just fingerprinted.
+static NSData *slice(NSData *data,Extent range) {
+    return [data subdataWithRange:NSMakeRange(range.off,range.len)];
+}
+static uint32_t get32(const uint8_t *p) {
+    return (uint32_t)p[0]<<24 | (uint32_t)p[1]<<16 | (unsigned)p[2]<<8 | p[3];
+}
+static void put32(uint8_t *p,uint32_t v) {
+    p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v;
+}
+static void put16(uint8_t *p,unsigned v) { p[0]=v>>8; p[1]=v; }
+
+// MPW far segments carry two delta-coded relocation streams. Retain the
+// runtime's four-byte prefix and drop the resource headers and fixup lists.
+static NSData *relocate(NSData *raw,int id) {
+    if (!id) return raw;
+    const uint8_t *src=raw.bytes;
+    BOOL far=src[0]==255 && src[1]==255;
+    unsigned start=far?40:4, end=(unsigned)raw.length;
+    unsigned tables[]={far?get32(src+20):0,far?get32(src+28):0};
+    for(int t=0;t<2;t++) if(tables[t]) end=MIN(end,tables[t]);
+    if(end<start) return nil;
+    NSMutableData *out=[NSMutableData dataWithLength:end-start+4];
+    uint8_t *base=out.mutableBytes;
+    memcpy(base+4,src+start,end-start);
+    for(int t=0;t<2;t++) {
+        if(!tables[t])continue;
+        unsigned pos=tables[t],site=0;
+        for(;;) {
+            if(pos>=raw.length)return nil;
+            unsigned delta=src[pos++];
+            if(!delta) {
+                if(pos>=raw.length)return nil;
+                if(!src[pos])break;
+                if(pos+4>raw.length || !(src[pos]&128))return nil;
+                delta=get32(src+pos)&0x7fffffff; pos+=4;
+            } else if(delta&128) {
+                if(pos>=raw.length)return nil;
+                delta=((delta&127)<<8)|src[pos++];
+            }
+            if(delta>(end-site)/2)return nil;
+            site+=delta*2;
+            if(site<start || site+4>end)return nil;
+            uint8_t *ptr=base+4+(site-start);
+            put32(ptr,get32(ptr)+(t?0x200000+id*0x40000:0x100000));
+        }
+    }
+    return out;
+}
+
+// The editor stores map high and low planes separately. All other
+// compressed blocks end at the end of their resource, including AB padding.
+static BOOL expand(NSData *data,unsigned *pos,uint8_t *out,unsigned count,unsigned step,BOOL plane) {
+    const uint8_t *p=data.bytes;
+    for(unsigned i=0;i<count;) {
+        if (*pos>=data.length)return NO;
+        uint8_t value=p[(*pos)++];
+        unsigned run=1;
+        if ((plane ? count-i>2 : *pos+1<data.length) && *pos+1<data.length && p[*pos]==value) {
+            run=p[*pos+1] ?: 256;
+            *pos+=2;
+        }
+        if(run>count-i)return NO;
+        for(unsigned j=0;j<run;j++)out[(i++)*step]=value;
+    }
+    return YES;
+}
+
+static NSData *scenario(NSData *fork,int which) {
+    static const char *names[]={"MPms","MTms","ABms","ACms","ARms","CKms","PTms","STms","TRms","SAms","FCms"};
+    static const unsigned size[]={14336,7168,7680,7168,3584,1792,8192,4352,648,7040,120};
+    enum { count=11, refs=2+8*count, mapSize=28+refs+12*count };
+    uint8_t map[mapSize]={0};
+    put16(map+24,28); put16(map+26,mapSize); put16(map+28,count-1);
+    NSMutableData *doc=[NSMutableData dataWithLength:256];
+    for(int i=0;i<count;i++) {
+        NSData *src=slice(fork,templates[which==6?0:which][i]);
+        NSMutableData *chunk=[NSMutableData dataWithLength:size[i]];
+        uint8_t *dst=chunk.mutableBytes;
+        unsigned pos=0;
+        if(which==6 && i!=9) {
+            // New landscape: two grass variants, no track, buildings or vehicles.
+            if(i==0)for(unsigned j=0;j<7168;j++)dst[2*j+1]=(j*2654435761u)>>31;
+        }else if(i==10) {
+            if(src.length!=size[i])return nil;
+            memcpy(dst,src.bytes,src.length);
+        }else {
+            if(i==0) {
+                if(!expand(src,&pos,dst,7168,2,YES)||!expand(src,&pos,dst+1,7168,2,YES))return nil;
+            }else if(!expand(src,&pos,dst,size[i],1,NO))return nil;
+            if(pos!=src.length)return nil;
+            if(which==6) {
+                // Preserve market tables, reset the blank town's initial finances.
+                put32(dst,100000); put32(dst+20,628040); put32(dst+28,3001);
+            }
+        }
+        uint8_t *type=map+30+i*8,*ref=map+28+refs+i*12;
+        memcpy(type,names[i],4); put16(type+6,refs+12*i); put16(ref+2,0xffff);
+        put32(ref+4,(uint32_t)doc.length-256);
+        unsigned len=i==2?7168:size[i];
+        uint8_t length[4];put32(length,len);
+        [doc appendBytes:length length:4];[doc appendBytes:dst length:len];
+    }
+    uint8_t *header=doc.mutableBytes;
+    put32(header,256);put32(header+4,(uint32_t)doc.length);
+    put32(header+8,(uint32_t)doc.length-256);put32(header+12,mapSize);
+    [doc appendBytes:map length:mapSize];
+    return doc;
+}
+
+static BOOL cache(NSString *name,NSData *data,NSString **error) {
+    if(!data){*error=[@"Could not reconstruct " stringByAppendingString:name];return NO;}
+    NSURL *file=[at(@"GameData") URLByAppendingPathComponent:name];
+    if([[NSData dataWithContentsOfURL:file] isEqual:data])return YES;
+    return store_file(file,data,error);
+}
+
+static BOOL prepare(NSString **error) {
+    NSArray *data=read_disks(disk_folder(),error);
+    if(!data)return NO;
+    for(int i=0;i<4;i++) {
+        NSData *fork=slice(data[forks[i].disk],forks[i].span);
+        if(!cache(@(forks[i].file),fork,error))return NO;
+        if(i!=0 && i!=3)continue;
+        NSString *dir=i?@"work/atcs/reloc":@"work/atrain-relocated";
+        for(int j=0;j<=10;j++) {
+            NSData *segment=slice(fork,segmentsOnDisk[i!=0][j]);
+            NSString *file=[NSString stringWithFormat:@"%@/CODE_%d.bin",dir,j];
+            if(!cache(file,relocate(segment,j),error))return NO;
+        }
+        if(i)for(int j=0;j<7;j++) {
+            NSString *file=[NSString stringWithFormat:@"work/atcs/Examples/Example_%d.atrain",j+1];
+            if(!cache(file,scenario(fork,j),error))return NO;
+        }
+    }
+    return YES;
+}
+
+void wrapper_start(int argc,char **argv,int editor) {
+    @autoreleasepool {
+        NSString *custom=NSProcessInfo.processInfo.environment[@"ATRAIN_DATA_ROOT"];
+        NSURL *support=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        root=custom.length?[NSURL fileURLWithPath:custom isDirectory:YES].absoluteURL:
+             [support URLByAppendingPathComponent:@"A-Train III" isDirectory:YES];
+        NSString *cmd=argc>1?@(argv[1]):@"";
+        NSString *error=nil;
+        if([cmd isEqual:@"--import"]) {
+            if(argc!=3){fprintf(stderr,"Usage: --import <a-train.zip or disk directory>\n");exit(2);}
+            NSURL *source=[NSURL fileURLWithPath:@(argv[2])].absoluteURL;
+            if(!import_disks(source,&error)) {fprintf(stderr,"%s\n",error.UTF8String);exit(2);}
+        }
+        if(!editor && (!cmd.length || [cmd hasPrefix:@"-psn_"] || [cmd isEqual:@"--setup"])) {
+            int choice=show_launcher();
+            if(!choice)exit(0);
+            NSURL *bin=NSBundle.mainBundle.executableURL;
+            if(choice==2)bin=[bin.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"A-Train Construction Set"];
+            execl(bin.fileSystemRepresentation,bin.fileSystemRepresentation,"--play",NULL);
+            perror("Launch");exit(2);
+        }
+        if(!prepare(&error)) {fprintf(stderr,"%s\n",error.UTF8String);exit(2);}
+        if([cmd isEqual:@"--check"] || [cmd isEqual:@"--import"]) {
+            puts("3 verified disks, 4 resource forks, 22 CODE resources, 7 editor maps ready.");
+            exit(0);
+        }
+    }
+}

@@ -1,0 +1,6 @@
+A-Train III for Apple silicon • Independent Macintosh wrapper 1.0.0
+Original game and Construction Set by Artdink and Maxis. The original software and manuals are supplied separately by the player. All product names belong to their respective owners.
+Native integration based on sp00nznet/macrecomp (MIT). See macrecomp.txt.
+SDL2-compat and SDL3 (zlib). See the adjacent notices.
+Noto Sans (SIL Open Font License). See work/fonts/NotoSans-OFL.txt.
+Modern graphics and music are separate project assets. New instrument arrangements use CC0 samples from VSCO 2 CE (https://github.com/sgossner/VSCO-2-CE) and VCSL (https://github.com/sgossner/VCSL). Additional soundtrack tracks were made with Suno. This distribution grants no separate license for reuse of the artwork or recordings.

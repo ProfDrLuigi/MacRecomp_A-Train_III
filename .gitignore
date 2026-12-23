@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+.venv/
+build/
+*.dsk
+*.rsrc
+*.bin
+*.atrain
+*.sav
+*.zip
+!/release/A-Train-III-macOS-arm64-1.0.0.zip
+*.app/
+*.plist
+*.log
