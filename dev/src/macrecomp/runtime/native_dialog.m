@@ -17,6 +17,8 @@ static NSString *ui_label(NSArray<NSString *> *labels){
     const char *key=labels[0].UTF8String;
     return [NSString stringWithUTF8String:mr_extra_string(key,(int)strlen(key))];
 }
+#include "native_menu_text.inc"
+
 int plat_system_dark_mode(void){
     @autoreleasepool {
         if(getenv("MR_TEST_HIDDEN_WINDOW")){
@@ -482,7 +484,6 @@ void plat_launch_editor(void){
 -(void)menuNeedsUpdate:(NSMenu *)submenu;
 @end
 @implementation ATrainViewCommands
--(void)openEditor:(id)sender { plat_launch_editor(); }
 -(void)choose:(NSMenuItem *)sender { mr_queue_view_action((int)sender.tag); }
 -(BOOL)validateMenuItem:(NSMenuItem *)item {
     NSInteger action=item.tag;
@@ -544,14 +545,15 @@ void plat_install_view_menu(void) {
             appItem.submenu=appMenu;[bar addItem:appItem];
             NSApp.mainMenu=bar;
         }
-        if(!mr_editor_mode&&bar.numberOfItems){
-            NSMenu *application=[bar itemAtIndex:0].submenu;
-            NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:@"Construction Set …" action:@selector(openEditor:) keyEquivalent:@""];
-            item.target=target;
-            NSInteger index=MIN(2,application.numberOfItems);
-            [application insertItem:item atIndex:index];
-            [item release];
-            [application insertItem:[NSMenuItem separatorItem] atIndex:index+1];
+        localize_standard_menus(bar);
+        // Keep any dynamic standard window-menu entries localized when Cocoa
+        // updates the list of windows or toggles full screen.
+        NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
+        NSMenu *standardMenus[]={bar.itemArray.firstObject.submenu,NSApp.windowsMenu};
+        for(int i=0;i<2;i++)if(standardMenus[i]){
+            [center addObserverForName:NSMenuDidBeginTrackingNotification object:standardMenus[i]
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(NSNotification *notice){localize_standard_menus(NSApp.mainMenu);}];
         }
         NSMenuItem *parent=[[NSMenuItem alloc]initWithTitle:@"Darstellung" action:nil keyEquivalent:@""];
         NSMenu *menu=[[NSMenu alloc]initWithTitle:@"Darstellung"];
@@ -600,6 +602,10 @@ void plat_install_view_menu(void) {
         mr_install_manual(bar,parent,language);
         if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[view] native Darstellung menu installed (%ld items)\n",(long)menu.numberOfItems);
         if(getenv("MR_TEST_HIDDEN_WINDOW")){
+            if(getenv("MR_TEST_NATIVE_MENU_ONLY")){
+                print_native_menu(bar);
+                exit(0);
+            }
             const char *selection=getenv("MR_TEST_NATIVE_VIEW_ACTION");
             if(selection){
                 NSInteger tag=atoi(selection);

@@ -4,10 +4,15 @@ import argparse, hashlib, json, plistlib, shutil, struct, subprocess, zipfile
 from pathlib import Path
 
 DEV = Path(__file__).resolve().parent
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 APP = "A-Train III"
 RELEASE = f"A-Train-III-macOS-universal-{VERSION}.zip"
 ART = json.loads((DEV / "assets.json").read_text())
+HELP_FILES = (
+    "index.html", "construction-set.html", "guide-data.js", "guide-reader.js",
+    "day.jpg", "ride-along.jpg", "satellite.jpg", "freight.jpg", "stocks.jpg",
+    "night.jpg", "property.jpg", "construction-set.jpg", "launcher.jpg",
+)
 
 
 def run(*args):
@@ -71,11 +76,13 @@ def package():
     shutil.copyfile(DEV/"Credits.txt", res/"Licenses/Credits.txt")
     help_dir = res / "work/manual/help"
     help_dir.mkdir(parents=True)
-    for name in ("index.html", "construction-set.html"):
+    for name in HELP_FILES:
         shutil.copyfile(DEV / "help" / name, help_dir / name)
     info = dict(CFBundleName=APP, CFBundleDisplayName=APP, CFBundleExecutable=APP,
                 CFBundleIdentifier="de.slsoft.macrecomp.atrain3", CFBundlePackageType="APPL",
-                CFBundleShortVersionString=VERSION, CFBundleVersion="2", CFBundleIconFile="A-Train.icns",
+                CFBundleShortVersionString=VERSION, CFBundleVersion="3", CFBundleIconFile="A-Train.icns",
+                CFBundleDevelopmentRegion="en",
+                CFBundleLocalizations=["en","de","fr","es","ja","zh-Hans","nl","el","it"],
                 NSHighResolutionCapable=True, LSMinimumSystemVersion="11.0",
                 LSArchitecturePriority=["arm64", "x86_64"])
     (root/"Info.plist").write_bytes(plistlib.dumps(info))

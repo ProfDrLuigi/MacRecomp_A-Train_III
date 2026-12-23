@@ -8,7 +8,7 @@ build/
 *.atrain
 *.sav
 *.zip
-!/release/A-Train-III-macOS-universal-1.0.0.zip
+!/release/A-Train-III-macOS-universal-1.0.1.zip
 *.app/
 *.plist
 *.log

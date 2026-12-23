@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.0 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.0/A-Train-III-macOS-universal-1.0.0.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.1 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.1/A-Train-III-macOS-universal-1.0.1.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -99,7 +99,7 @@ The modern landscape includes a variety of animated animals and randomly timed e
 - **Property overlay** highlights your company's holdings with translucent green shading. Plot boundaries can also be toggled.
 - **Tooltips** explain the modern toolbar icons when you hover over them. Drag the toolbar by its handle to reposition it.
 - **Redesigned windows** use new artwork, readable native-resolution text, consistent buttons and improved layouts for construction, train selection, timetables, financial reports, stock trading, notifications and save prompts.
-- **Display options** are available under View, including selectable screen resolutions, full screen, smooth zoom, smooth train motion and independent panel and toolbar scaling. The new zoom and speed controls blend into both graphics modes.
+- **Display options** are available under View, including selectable screen resolutions, full screen, smooth zoom, smooth train motion and independent panel and toolbar scaling. The new zoom and speed controls blend into both graphics modes. Resolution changes resize the window even during an automatic or manual game pause.
 - The game and Construction Set save independent display, graphics and language preferences.
 
 ## Run the company
@@ -134,13 +134,15 @@ The complete new soundtrack, like the new graphics, was generated with AI for th
 
 ### Eight additional languages
 
-This project adds eight interface translations to the supported English Macintosh edition. German, French and Spanish are joined by Japanese, Simplified Chinese, Dutch, Greek and Italian. Both the game and Construction Set offer all nine languages. The macOS Language menu works from the intro onwards, and the in-window View menu provides the same choice during play and editing. The launcher uses English or German.
+This project adds eight interface translations to the supported English Macintosh edition. German, French and Spanish are joined by Japanese, Simplified Chinese, Dutch, Greek and Italian. Both the game and Construction Set offer all nine languages. The macOS Language menu works from the intro onwards, and the in-window View menu provides the same choice during play and editing. The native macOS menus use the host's preferred language independently of the in-game language. The launcher uses English or German.
 
 Menus, toolbar labels and tooltips, dialogs and reports use the selected language. Some game text may still retain original wording.
 
 ### Manuals and help
 
-Help opens an English quick start for the [game](dev/help/index.html) or the [editor](dev/help/construction-set.html). The illustrated manuals are in `docs/AT_Manual.pdf` and `docs/CS_Manual.pdf` inside your Macintosh archive.
+The Help menu opens illustrated, searchable HTML handbooks for the [game](dev/help/index.html) and the [Construction Set](dev/help/construction-set.html), written for this project in all nine supported languages. They explain the railway, timetable, freight, economy, controls, modern rendering, map editing and scenario settings. Browse by topic, search the full guide, navigate back and forward, or change language in the handbook itself. Zoom with the **− / 100% / +** controls or **⌘−**, **⌘+** and **⌘0**.
+
+When the verified Macintosh ZIP also contains the original PDF manuals and addenda, import copies them into your local Application Support folder. Open them from Help. Existing locally prepared OCR readers can also be opened from Help. The downloadable wrapper includes the newly written guides and screenshots, with the original manual files and OCR content kept in the user's own local data.
 
 ## How it works
 

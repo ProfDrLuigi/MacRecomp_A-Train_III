@@ -34,7 +34,7 @@ static NSString *digest(NSData *data) {
 
 // Read only one named member through a pipe. Never extract paths from a ZIP.
 // Cap the output even for duplicate entries and do not prompt for passwords.
-static NSData *member(NSURL *zip,NSString *name) {
+static NSData *member(NSURL *zip,NSString *name,NSUInteger maximum) {
     NSTask *task=[NSTask new];
     task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/unzip"];
     task.arguments=@[@"-p",zip.path,name];
@@ -43,11 +43,11 @@ static NSData *member(NSURL *zip,NSString *name) {
     NSPipe *pipe=[NSPipe pipe];
     task.standardOutput=pipe;
     if (![task launchAndReturnError:nil]) return nil;
-    NSData *data=[pipe.fileHandleForReading readDataOfLength:DiskSize+1];
+    NSData *data=[pipe.fileHandleForReading readDataOfLength:maximum+1];
     [pipe.fileHandleForReading closeFile];
-    if (data.length>DiskSize && task.running) [task terminate];
+    if (data.length>maximum && task.running) [task terminate];
     [task waitUntilExit];
-    return !task.terminationStatus && data.length==DiskSize ? data : nil;
+    return !task.terminationStatus && data.length<=maximum ? data : nil;
 }
 
 static NSData *regular(NSURL *file) {
@@ -65,7 +65,7 @@ static NSArray<NSData *> *read_disks(NSURL *url,NSString **error) {
         url=url.URLByDeletingLastPathComponent;
     for (int i=0;i<3;i++) {
         NSString *name=@(disks[i].name);
-        NSData *bytes=zipped ? member(url,name) : regular([url URLByAppendingPathComponent:name]);
+        NSData *bytes=zipped ? member(url,name,DiskSize) : regular([url URLByAppendingPathComponent:name]);
         if (bytes.length!=DiskSize || ![digest(bytes) isEqual:@(disks[i].sha)]) {
             *error=[NSString stringWithFormat:@"%@ is missing or does not match the supported Macintosh disk.",name];
             return nil;
@@ -87,6 +87,31 @@ static BOOL store_file(NSURL *url,NSData *data,NSString **error) {
     return YES;
 }
 
+// Optional manuals are copied only from the user's own verified media.
+static void import_manuals(NSURL *source){
+    const NSUInteger maximum=64u*1024u*1024u;
+    BOOL zipped=[source.pathExtension.lowercaseString isEqual:@"zip"];
+    if(!zipped&&[source.pathExtension.lowercaseString isEqual:@"dsk"])
+        source=source.URLByDeletingLastPathComponent;
+    for(NSString *name in @[@"AT_Manual.pdf",@"CS_Manual.pdf",@"AT_Addendum.pdf",@"CS_Addendum.pdf"]){
+        NSURL *dest=at([@"Manuals" stringByAppendingPathComponent:name]);
+        if([NSFileManager.defaultManager fileExistsAtPath:dest.path])continue;
+        NSString *relative=[@"docs" stringByAppendingPathComponent:name];
+        NSData *bytes=nil;
+        if(zipped)bytes=member(source,relative,maximum);
+        else{
+            NSURL *file=[source URLByAppendingPathComponent:relative];
+            struct stat statbuf;
+            if(!lstat(file.fileSystemRepresentation,&statbuf)&&S_ISREG(statbuf.st_mode)&&
+               statbuf.st_size>0&&(NSUInteger)statbuf.st_size<=maximum)
+                bytes=[NSData dataWithContentsOfURL:file];
+        }
+        if(bytes.length<5||memcmp(bytes.bytes,"%PDF-",5)!=0)continue;
+        NSString *error=nil;
+        if(!store_file(dest,bytes,&error))fprintf(stderr,"Optional manual %s: %s\n",name.UTF8String,error.UTF8String);
+    }
+}
+
 static NSURL *disk_folder(void) { return at(@"Disks"); }
 BOOL disks_ready(NSString **error) { return read_disks(disk_folder(),error)!=nil; }
 BOOL import_disks(NSURL *source,NSString **error) {
@@ -96,7 +121,9 @@ BOOL import_disks(NSURL *source,NSString **error) {
         NSURL *dst=[disk_folder() URLByAppendingPathComponent:@(disks[i].name)];
         if (![regular(dst) isEqual:data[i]] && !store_file(dst,data[i],error)) return NO;
     }
-    return disks_ready(error);
+    if(!disks_ready(error))return NO;
+    import_manuals(source);
+    return YES;
 }
 
 // All offsets below come from the build-time index of the exact signed-off

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the packaged editor and game in isolated, hidden Metal windows."""
-import argparse, os, plistlib, shutil, subprocess, struct, tempfile
+import argparse, os, plistlib, re, shutil, subprocess, struct, tempfile
 from pathlib import Path
 
 parser=argparse.ArgumentParser(description=__doc__)
@@ -58,12 +58,18 @@ def check_launch():
     log=run(game,'launch',12 if intel_test else 6,
             MR_ZOOM='4' if intel_test else '1',
             MRCLICK='52,10,8' if intel_test else '52,10,26',MR_MENU_PICK='80,86',
-            MR_EDITOR_SHOT=str(out/'editor.ppm'))
+            MR_EDITOR_SHOT=str(out/'editor.ppm'),MR_TEST_PAUSED_RESOLUTION='0')
     assert log.count('[editor] launched pid=')==1 and "OpenRF 'Example_7'" in log
     assert '[pause] active=1' in log and '[pause] Construction Set opened' in log
     assert '[pause] active=0' not in log
     assert (out/'editor.ppm').is_file()
-    print('Game menu, automatic pause and default blank editor landscape OK',flush=True)
+    # Check the real SDL window size, not only the requested/saved settings.
+    resized=re.search(r"\[display\] applied=(\d+x\d+) actual=(\d+x\d+) paused=1",log)
+    assert resized and resized[1]==resized[2] and resized[2]!="1920x1080",log[-2000:]
+    w,h=map(int,resized[2].split("x"))
+    settings=plistlib.loads((out/'display.plist').read_bytes())
+    assert (settings['Width'],settings['Height'])==(w,h)
+    print('Game menu, automatic pause, real paused window resize and editor launch OK',flush=True)
 
 def check_editor_menu():
     # Exercise View in the game window instead of the native macOS menu bar.

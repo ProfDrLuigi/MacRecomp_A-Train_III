@@ -1857,6 +1857,7 @@ void mr_queue_view_action(int action){
     // of WaitNextEvent. Language only changes host labels and preferences.
     int language=mr_language_for_tag(action);
     if(language>=0)plat_set_language(language);
+    else if(action>=1000)plat_select_resolution(action-1000);
     else pending_view_action=action;
 }
 static void resize_pixmap(uint32_t p,int width,int height){

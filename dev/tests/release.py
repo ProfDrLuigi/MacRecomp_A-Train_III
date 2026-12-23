@@ -20,9 +20,15 @@ BINARIES = {
 DOCS = {
     "Licenses/macrecomp.txt": "LICENSE-macrecomp",
     "Licenses/Credits.txt": "Credits.txt",
-    "work/manual/help/index.html": "help/index.html",
-    "work/manual/help/construction-set.html": "help/construction-set.html",
 }
+DOCS.update({
+    f"work/manual/help/{name}": f"help/{name}"
+    for name in (
+        "index.html", "construction-set.html", "guide-data.js", "guide-reader.js",
+        "day.jpg", "ride-along.jpg", "satellite.jpg", "freight.jpg", "stocks.jpg",
+        "night.jpg", "property.jpg", "construction-set.jpg", "launcher.jpg",
+    )
+})
 
 
 def sha(data):
@@ -40,7 +46,8 @@ def unpack(release, tmp):
     root = app / "Contents"
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     info = plistlib.loads((root / "Info.plist").read_bytes())
-    assert info["CFBundleShortVersionString"] == "1.0.0"
+    assert info["CFBundleShortVersionString"] == "1.0.1"
+    assert info["CFBundleLocalizations"] == ["en","de","fr","es","ja","zh-Hans","nl","el","it"]
     assert info["LSMinimumSystemVersion"] == "11.0"
     assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
     for name in BINARIES:
@@ -69,6 +76,11 @@ def verify_import(root, media, tmp, arch=None):
     with zipfile.ZipFile(media) as z:
         images = {name: z.read(name) for name in MEDIA}
         original = {sha(z.read(i)) for i in z.infolist() if i.file_size}
+        manuals = {
+            name: z.read("docs/" + name)
+            for name in ("AT_Manual.pdf", "CS_Manual.pdf", "AT_Addendum.pdf", "CS_Addendum.pdf")
+            if "docs/" + name in z.namelist()
+        }
     for name, data in images.items():
         assert sha(data) == MEDIA[name], name
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ATRAIN_", "MR"))}
@@ -111,6 +123,8 @@ def verify_import(root, media, tmp, arch=None):
 
     run(game, "--import", media)
     run(editor, "--check")
+    assert all((cache / "Manuals" / name).read_bytes() == data for name, data in manuals.items())
+    print(f"{len(manuals)} optional original manuals imported into local data")
     report = run(game, "--verify-color")
     assert "146 pictures" in report, report
     print(report.strip())
@@ -150,6 +164,7 @@ def verify_import(root, media, tmp, arch=None):
         path.write_bytes(b"corrupted")
     run(game, "--check")
     assert all(p.read_bytes() == data for p, data in reference.items())
+    assert all((cache / "Manuals" / name).read_bytes() == data for name, data in manuals.items())
     print("Three-disk folder, both launch gates, failed reimport and cache reconstruction OK")
 
 

@@ -57,6 +57,7 @@ static int toolbar_drag,toolbar_drag_x,toolbar_drag_y;
 void plat_configure_toolbar(int x,int y){toolbar_anchor_x=x>=0&&x<=10000?x:0;toolbar_anchor_y=y>=0&&y<=10000?y:-1;}
 static SDL_DisplayMode *resolution_modes;
 static int resolution_count;
+static int requested_window_width,requested_window_height;
 void plat_configure_display(int width,int height,int fullscreen){
     selected_width=width;selected_height=height;fullscreen_selected=fullscreen!=0;
 }
@@ -265,7 +266,22 @@ void plat_set_window_size(int width,int height){
     update_view();store_display_settings();
 }
 void plat_select_resolution(int index){
-    int w,h;if(plat_resolution_at(index,&w,&h))plat_set_window_size(w,h);
+    int width,height;
+    if(plat_resolution_at(index,&width,&height)){
+        requested_window_width=width;
+        requested_window_height=height;
+        if(getenv("MR_VIEW_TRACE"))
+            fprintf(stderr,"[display] requested=%dx%d paused=%d\n",width,height,paused);
+    }
+}
+static void apply_requested_window_size(void){
+    if(!requested_window_width||!requested_window_height)return;
+    const int width=requested_window_width,height=requested_window_height;
+    requested_window_width=requested_window_height=0;
+    plat_set_window_size(width,height);
+    if(getenv("MR_VIEW_TRACE"))
+        fprintf(stderr,"[display] applied=%dx%d actual=%dx%d paused=%d\n",
+                width,height,window_width,window_height,paused);
 }
 void plat_window_large(void){
     int display=SDL_GetWindowDisplayIndex(win);SDL_Rect bounds;
@@ -2408,6 +2424,18 @@ void plat_pump(void){
             }else evpush(3,key,0,0);
         }
     }
+    // SDL/AppKit can receive native menu actions during a paused simulation
+    // or an introductory modal dialog. Host window resizing must not depend
+    // on the translated game's event loop or resume the simulation.
+    if(paused&&getenv("MR_TEST_HIDDEN_WINDOW")){
+        static int test_resize_done;
+        const char *test=getenv("MR_TEST_PAUSED_RESOLUTION");
+        if(test&&!test_resize_done){
+            test_resize_done=1;
+            mr_queue_view_action(1000+atoi(test));
+        }
+    }
+    apply_requested_window_size();
     if(paused){
         uint32_t tick=SDL_GetTicks();
         if(!last_pause_draw||tick-last_pause_draw>=250){
