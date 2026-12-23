@@ -47,6 +47,8 @@ void mr_preview_sprite(SDL_Renderer *renderer,unsigned slot,const SDL_Rect *targ
 }
 uint8_t mr_house_edge[BLOCKS+1];
 static uint8_t indices[BLOCKS+1];
+// Opaque blocks next to partially transparent ones, one mask per sprite row.
+static uint32_t filtered_edges[COUNT][32];
 // A tile in front of a track may paint its ground over the overhanging
 // sleepers. Rebuild only the caps supported by a visible track center.
 static uint8_t joins[64][1024];
@@ -399,6 +401,19 @@ static int read_art(void){
             if(lawn_texel(sprites.art[0][id][y][x]))
                 sprites.art[0][id][y][x].a=sprites.art[1][id][y][x].a=0;
     }
+    // stage_art pads unused blocks. Partially transparent blocks need their
+    // original alpha to show the ground between branches.
+    for(unsigned n=0;n<COUNT;n++){
+        if(mr_vehicle_tile(n))continue;
+        for(int y=0;y<32;y++)for(int x=0;x<32;x++){
+            unsigned k=1+n*1024+y*32+x;
+            if(!mr_house_edge[k])continue;
+            for(int j=y-1;j<=y+1;j++)for(int i=x-1;i<=x+1;i++){
+                if((unsigned)i<32&&(unsigned)j<32&&indices[1+n*1024+j*32+i]!=7)
+                    filtered_edges[n][j]|=UINT32_C(1)<<i;
+            }
+        }
+    }
     find_facades();find_water();
     loaded=1;
     return 1;
@@ -528,6 +543,11 @@ static void connect_rails(Rect r,int ox,int oy){
                 old=((*at>>MR_ART_BITS)&MR_ART_MASK)-1;base=old/1024;
                 if(base>=COUNT||mr_vehicle_tile(base))continue;
             }
+            // A river end can meet a tree on the near bank. Its crown
+            // already covers the water in the map blit. Reapplying that
+            // end would cut the crown and evict the ground from the stack.
+            if(tile>=36&&base>=188&&base<198&&
+               !lawn_texel(sprites.art[0][base][old/32%32*8+4][old%32*8+4]))continue;
             int inner=local%32>=8&&local%32<24&&local/32>=5&&local/32<11;
             if(inner&&(base<60||base>=68))continue;
             if(base>=60&&base<124){
@@ -550,6 +570,9 @@ static void connect_rails(Rect r,int ox,int oy){
             // A station contributes only lawn here. Its deck and buildings
             // are projected separately, after the entire track bed.
             unsigned code=1+(tile+60)*1024+local;
+            // Never push a duplicate cap over an alpha edge. All three
+            // slots may already be needed for the foreground and ground.
+            if(((*at>>MR_ART_BITS)&MR_ART_MASK)==code)continue;
             if(vehicle){
                 *at=(*at&MR_ART_MASK)|((uint64_t)code<<MR_ART_BITS)|((uint64_t)(old+1)<<(2*MR_ART_BITS));
                 continue;
@@ -1588,6 +1611,22 @@ int mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fram
             }
             float s=(n%COLS*pitch+1+left*scale)*du,t=(n/COLS*pitch+1+top*scale)*dv;
             float u=s+(right-left)*scale*du,v=t+(bottom-top)*scale*dv;
+            // The indexed map is visible through a fraction of a texel at
+            // the boundary between opaque ground and an alpha-cut sprite.
+            // Back only those solid blocks with their own interior colour,
+            // then draw the original filtered span with its alpha intact.
+            uint32_t edges=ty<32?filtered_edges[n][ty]>>tx:0;
+            for(int i=0;edges&&i<x-start;i++,edges>>=1){
+                if(!(edges&1))continue;
+                float l=(start+i)*dx,r=(start+i+1)*dx;
+                SDL_FPoint uv={s+(i+.5f)*scale*du,t+.5f*scale*dv};
+                SDL_Vertex *q=vertices+count*4;
+                q[0]=(SDL_Vertex){{l,y0},white,uv};
+                q[1]=(SDL_Vertex){{r,y0},white,uv};
+                q[2]=(SDL_Vertex){{r,y1},white,uv};
+                q[3]=(SDL_Vertex){{l,y1},white,uv};
+                if(++count==BATCH){if(!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return 0;}count=0;}
+            }
             SDL_Vertex *p=vertices+count*4;
             p[0]=(SDL_Vertex){{x0,y0},white,{s,t}};
             p[1]=(SDL_Vertex){{x1,y0},white,{u,t}};

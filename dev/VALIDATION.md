@@ -1,4 +1,4 @@
-# Validation for wrapper 1.0.3
+# Validation for wrapper 1.0.4
 
 ## Release layout
 
@@ -7,7 +7,7 @@ From the repository root, verify the local archive before extracting it.
 ```sh
 (cd release && shasum -a 256 -c SHA256SUMS)
 export MTL_HUD_ENABLED=1
-python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.3.zip "$HOME/Downloads/a-train.zip"
+python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.4.zip "$HOME/Downloads/a-train.zip"
 ```
 
 The [release test](tests/release.py) checks the ZIP member list and CRCs, extracts the app into a temporary directory, verifies its code signature, macOS 11.0 deployment target in both slices of all four Universal 2 binaries, and checks dependency paths and modern asset checksums. It compares bundle files with original archive members and reconstructed resources. It also checks the two executables for whole embedded disk or cache payloads of at least 64 bytes.
@@ -40,6 +40,7 @@ The [integration runner](tests/integration.py) uses hidden windows, Metal, isola
 - Reveal the game menu with the pointer and Tab. Check that the modern vertical layout keeps the date, time, assets and cash together at the bottom and omits the top balances. Confirm that the classic vertical layout retains its balances.
 - Check all four scroll directions and ensure the map stays still when scrolling is off, over controls or in a modal dialog.
 - Compare a three-year loan due date and the clock with the simulation calendar.
+- At night in the first scenario, sample the Metal output by the factory at 4× zoom. Check for bright seams in the grove and verify that both treetops cover the river with open water between them.
 - Cycle through all five zoom levels at the map edge with the mouse wheel and the toolbar in modern mode. Check tile coverage at each level and exercise the classic zoom and speed buttons.
 - Check actual window resizing during pause and when choosing a resolution in Preferences.
 - Run `tests/native_menus.py` to verify native menus in all nine host languages, independently of the game language.

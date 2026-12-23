@@ -192,6 +192,34 @@ def check_game_menu():
     assert 'Spiel-Optionen' not in log
     print('Combined status strip, game menu edge reveal, delayed hide and Tab OK',flush=True)
 
+def check_night_trees():
+    # The first scenario has two conifers on the near bank by the factory.
+    # Sample the Metal output, since the indexed map intentionally contains
+    # bright proxy colours underneath the modern art.
+    (out/'display.plist').write_bytes(plistlib.dumps(dict(
+        Width=1920,Height=1080,Zoom=4,ModernHouses=True,GameSpeed=10,
+        ToolbarBottom=False,SmoothZoom=False,SmoothTrains=True)))
+    log=run(game,'riverbank',7,MR_HOUSE_TRACE='1',MR_NIGHT_TEST_SPEED='0',
+            MR_NIGHT_CAPTURE=str(out/'night'))
+    views=re.findall(r'\[housing\] frame=.*?light=(\d+) blocks=\d+ view=(\d+)x(\d+)',log)
+    assert views and views[-1][0]=='255',views[-3:]
+    vw,vh=map(int,views[-1][1:])
+    with (out/'riverbank.ppm').open('rb') as shot:
+        assert shot.readline().strip()==b'P6'
+        w,h=map(int,shot.readline().split())
+        assert shot.readline().strip()==b'255'
+        rgb=shot.read()
+    def patch(x,y,right,bottom):
+        return b''.join(rgb[3*(row*w+x*w//vw):3*(row*w+right*w//vw)]
+                        for row in range(y*h//vh,bottom*h//vh))
+    # No yellow strips or thin bright outlines anywhere in the grove.
+    assert max(patch(262,161,311,194)[::3])<105
+    # Foliage covers the water at both treetops, with open water in between.
+    for x,tree in ((271,True),(284,False),(303,True)):
+        pixels=patch(x,190,x+2,192)
+        assert (sum(pixels[1::3])>sum(pixels[2::3]))==tree,x
+    print('Nighttime tree edges and river occlusion OK',flush=True)
+
 def check_bank_date():
     path=out/'display.plist'
     path.write_bytes(plistlib.dumps(dict(Width=1920,Height=1080,Zoom=3,
@@ -347,6 +375,7 @@ check_preferences(False)
 check_preferences(True)
 check_large_ui()
 check_game_menu()
+check_night_trees()
 check_bank_date()
 check_map_edges()
 check_bottom_toolbar()

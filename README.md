@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.3 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.3/A-Train-III-macOS-universal-1.0.3.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.4 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.4/A-Train-III-macOS-universal-1.0.4.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -48,6 +48,8 @@ Look for **`a-train.zip`** (approximately 48.34 MB) under **Download A-Train for
 | Morning on the waterfront | The same district after dark |
 | :---: | :---: |
 | [![Station, factory, houses and waterfront by day](screenshots/day.jpg)](screenshots/day.jpg) | [![Lit windows, train lamps and platforms at night](screenshots/night.jpg)](screenshots/night.jpg) |
+
+**Fixed in 1.0.4** · [Trees along riverbanks](screenshots/riverbank-at-night.png) now overlap the water naturally. The yellow strips and bright outlines that appeared at night are gone.
 
 The complete modern graphics set was AI-generated for this project. The rebuilt landscape, trains, buildings, stations, trees, water and interface artwork give the city a consistent, detailed isometric appearance. Switch between the modern and original graphics at any time.
 
@@ -105,7 +107,7 @@ The modern landscape includes a variety of animated animals and randomly timed e
 | :---: | :---: |
 | [![The vertical toolbar and the new black status strip showing date, time, assets and cash](screenshots/status-strip.jpg)](screenshots/status-strip.jpg) | [![The fixed bottom toolbar with date, time and cash on the right](screenshots/bottom-toolbar.jpg)](screenshots/bottom-toolbar.jpg) |
 
-**New in 1.0.3** · The in-game menu hides automatically. Move the pointer to the top edge or press **Tab** to bring it back. In modern graphics, the gear beside **Speed +** opens Preferences in both layouts.
+**Since 1.0.3** · The in-game menu hides automatically. Move the pointer to the top edge or press **Tab** to bring it back. In modern graphics, the gear beside **Speed +** opens Preferences in both layouts.
 
 - **Game speed** has its own minus and plus buttons beneath the zoom controls. Press **P** to pause or resume in modern mode. A large pause indicator appears on screen while the simulation and its animations are paused.
 - **Bulldozer** is a new unified demolition tool. Remove your own tracks, stations, buildings and plots without opening each separate construction category. You can also take a train off the tracks and return it to the depot.
