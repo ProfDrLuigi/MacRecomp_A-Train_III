@@ -54,8 +54,16 @@ The complete modern graphics set was AI-generated for this project. The rebuilt 
 - Detailed train carriages, factories, houses, offices, leisure buildings, station platforms, continuous rails and curves, bridge crossings and end-of-track buffers.
 - Seamless agricultural fields and pastures, smoother coastlines, rivers and terrain edges, and clearly marked factory and material storage yards. Removing track restores the appropriate ground.
 - Improved depth sorting and placement around tracks, trains and buildings, plus aligned train direction arrows and matching station orientation previews.
-- Animated birds, planes and helicopters with world-space routes and moving shadows. Flights continue across the map instead of ending at the edge of the current view.
-- Animated cattle, ducks, water ripples and fountains add activity to the landscape.
+### Animated wildlife and random flyovers
+
+The modern landscape includes a variety of animated animals and randomly timed events in the sky.
+
+- **Ducks** swim and turn on bodies of water, occasionally visiting smaller landscaped ponds. They bob as they swim and leave ripples and wakes behind them.
+- **Cattle** walk and graze independently on pastures, with animated legs, heads and tails.
+- **Birds** appear in the sky at random intervals, including daytime birds of prey and nocturnal owls, with animated wings and varying flight paths.
+- **Helicopters** with spinning rotors, small aircraft and larger planes periodically fly across the map. The aircraft type, timing, direction, route and altitude vary. Moving shadows and aircraft lights complete the effect.
+- Airborne objects continue travelling until they reach the far edge of the map. Their routes remain consistent as you pan, zoom or rotate the view.
+- **Animated water ripples and fountains** bring lakes, ponds and parks to life.
 
 ### Dynamic lighting and smooth trains
 
