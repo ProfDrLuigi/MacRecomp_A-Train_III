@@ -1,14 +1,23 @@
-# A-Train III for Apple silicon
+# A-Train III for macOS
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.0 wrapper for Mac](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/raw/refs/heads/main/release/A-Train-III-macOS-arm64-1.0.0.zip)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.0 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.0/A-Train-III-macOS-universal-1.0.0.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
-**Apple silicon · macOS 26.6 or later · Your own Macintosh game and Construction Set disks required**
+**Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
 [![An express train passes through town in the modern view with the camera following Train 2](screenshots/ride-along.jpg)](screenshots/ride-along.jpg)
 
 *Riding with Train 2. Select a train on the map or open Satellite, pick its number and choose **Ride along**.*
+
+<details open>
+<summary><strong>Original Macintosh graphics</strong></summary>
+
+[![Original Macintosh color graphics with the matching classic toolbar zoom and speed controls](screenshots/original.jpg)](screenshots/original.jpg)
+
+*The original color graphics remain selectable under View. The added zoom and speed buttons also take on the classic toolbar's colors and appearance.*
+
+</details>
 
 ## Getting started
 
@@ -32,32 +41,74 @@ Look for **`a-train.zip`** (approximately 48.34 MB) under **Download A-Train for
 
 **All three disks are required** for both launch options. The extra `Editor.dsk` in the archive is a separate editor and is ignored. The wrapper checks the contents of each disk against [known SHA-256 values](dev/media.json). It keeps the three verified images and reconstructs the resources locally in `~/Library/Application Support/A-Train III/`. After import you can play offline. Save your own maps outside the generated `GameData` folder.
 
-## The modern view
+## What's new in A-Train III for macOS
+
+### Modern graphics and living scenery
 
 | Morning on the waterfront | The same district after dark |
 | :---: | :---: |
 | [![Station, factory, houses and waterfront by day](screenshots/day.jpg)](screenshots/day.jpg) | [![Lit windows, train lamps and platforms at night](screenshots/night.jpg)](screenshots/night.jpg) |
 
-The new artwork covers the railway and the city around it. Follow the rails through curves and over bridges, watch trains brake as they approach a stop and see the windows light up at dusk. Contiguous fields and marked storage yards make it easier to follow the flow of materials from factory to station.
+The complete modern graphics set was AI-generated for this project. The rebuilt landscape, trains, buildings, stations, trees, water and interface artwork give the city a consistent, detailed isometric appearance. Switch between the modern and original graphics at any time.
+
+- Detailed train carriages, factories, houses, offices, leisure buildings, station platforms, continuous rails and curves, bridge crossings and end-of-track buffers.
+- Seamless agricultural fields and pastures, smoother coastlines, rivers and terrain edges, and clearly marked factory and material storage yards. Removing track restores the appropriate ground.
+- Improved depth sorting and placement around tracks, trains and buildings, plus aligned train direction arrows and matching station orientation previews.
+- Animated birds, planes and helicopters with world-space routes and moving shadows. Flights continue across the map instead of ending at the edge of the current view.
+- Animated cattle, ducks, water ripples and fountains add activity to the landscape.
+
+### Dynamic lighting and smooth trains
+
+- Day and night lighting transitions with individually lit house, office and factory windows. Lights vary across buildings and fade in and out over time.
+- Illuminated windows cast soft pools of warm light onto the surrounding ground.
+- Moving trains have directional headlights with dynamic light cones that follow their direction and illuminate the ground and nearby building façades. Passenger windows, red rear lights and illuminated platforms add to the night scene.
+- Train movement is interpolated for smooth curves, carriage positions and braking near stops.
+- Freight stock and cargo visuals follow loading and departure at stations. Materials remain visible in their storage areas until the train reaches the pickup point.
+
+### Map navigation and train-following camera
 
 | Find your train | See what you own |
 | :---: | :---: |
 | [![Satellite map with a train selected and Ride along available](screenshots/satellite.jpg)](screenshots/satellite.jpg) | [![Green shading on owned properties and a toolbar tooltip](screenshots/property.jpg)](screenshots/property.jpg) |
 
-- **Navigate** with the scroll wheel or the five zoom levels in the toolbar. Use the curved arrow to rotate the map.
-- **Manage time** with the speed controls below zoom. Press **P** to pause or resume.
-- **Inspect and build** with hover tips, an ownership overlay and a bulldozer that removes your own objects across categories.
-- **Customize the display** from **View**. Choose a resolution, full screen, window and toolbar scaling, and smooth train motion. The game and editor remember their display settings separately.
+| Control | Function |
+| --- | --- |
+| Arrow keys | Move the map in four directions |
+| Drag with the right mouse button | Pan the map directly |
+| Right-click without dragging | Close the current panel or menu |
+| Mouse wheel or trackpad scroll | Zoom in and out around the pointer |
+| Toolbar − / + | Select one of the five map zoom levels (1× to 5×) |
+| Rotation button (modern graphics) | Rotate the map in 90-degree increments through all four viewing directions |
+| Satellite | Overview of the map with direct map navigation, train selection and adjustable panel size |
+| Click a train or choose Ride along in Satellite | Follow the moving train with the camera |
+
+**Ride along** is a new feature. Click any active train directly on the tracks, or select its number in the Satellite train registry. The camera follows the train as it travels across the map. Stop following at any time to return to free navigation.
+
+### Expanded controls and interface
+
+- **Game speed** has its own minus and plus buttons beneath the zoom controls. Press **P** to pause or resume in modern mode. A large pause indicator appears on screen while the simulation and its animations are paused.
+- **Bulldozer** is a new unified demolition tool. Remove your own tracks, stations, buildings and plots without opening each separate construction category. You can also take a train off the tracks and return it to the depot.
+- **Property overlay** highlights your company's holdings with translucent green shading. Plot boundaries can also be toggled.
+- **Tooltips** explain the modern toolbar icons when you hover over them. Drag the toolbar by its handle to reposition it.
+- **Redesigned windows** use new artwork, readable native-resolution text, consistent buttons and improved layouts for construction, train selection, timetables, financial reports, stock trading, notifications and save prompts.
+- **Display options** are available under View, including selectable screen resolutions, full screen, smooth zoom, smooth train motion and independent panel and toolbar scaling. The new zoom and speed controls blend into both graphics modes.
+- The game and Construction Set save independent display, graphics and language preferences.
 
 ## Run the company
 
-The menu bar shows company assets and available cash separately. The stock market uses **real company names for all 24 listings in both graphics modes**. For example, `I.B.breM.` appears as **IBM**, alongside companies such as Toyota, Panasonic and Kyocera. The names are editorial choices. Prices and trades follow the game's simulation.
+The menu bar shows company assets and available cash separately. The redesigned financial panels and paged stock market put balances, quantities, prices and market movements in readable tables. The stock market uses **real company names for all 24 listings in both graphics modes**. For example, `I.B.breM.` appears as **IBM**, alongside companies such as Toyota, Panasonic and Kyocera. The names are editorial choices. Prices and trades follow the game's simulation.
 
 [![The Stock Market window open to listings 17–24, including Toyota and IBM](screenshots/stocks.jpg)](screenshots/stocks.jpg)
 
 ## Design your own map
 
-Start the **Construction Set** on a blank grass map in modern mode or open one of the six examples. Shape rivers, lakes and islands, lay track, place factories and set the starting capital. Save a scenario and open it in the game to test your network.
+The **Construction Set** is integrated into the same app. Launch it directly from the launcher or from the game's File menu. Opening the Construction Set while the game is running automatically pauses the simulation. Resume in the game with P or Esc when you are ready.
+
+- Start with a new, empty grass map in modern mode or choose one of the six original example maps.
+- Shape rivers, lakes, islands and mountains, place airports and harbours, paint land tiles, lay track, build towns and factories, and set the starting capital.
+- Modern terrain and construction previews, improved selection buttons, consistent margins and readable dialogs make the editor easier to use.
+- Use the same map navigation, resolution, zoom, full-screen and graphics options as in the game. Change the interface language in View or the macOS Language menu.
+- Save your own scenarios and load them back into the game to test your railway.
 
 | Drawing rivers in the Construction Set | Crops and freight storage in the game |
 | :---: | :---: |
@@ -65,13 +116,27 @@ Start the **Construction Set** on a blank grass map in modern mode or open one o
 
 ## Sound, language and help
 
-- **Music** and **graphics** switch independently under **View**. Use the original score or a new 17-track soundtrack with seasonal themes, short event cues and holiday arrangements.
-- **Language** is available in the macOS menu bar from the intro onward. The game and editor offer English, German, French, Spanish, Japanese, Simplified Chinese, Dutch, Greek and Italian. The launcher uses English or German.
-- **Help** opens an English quick start for the [game](dev/help/index.html) or the [editor](dev/help/construction-set.html). The illustrated manuals are in `docs/AT_Manual.pdf` and `docs/CS_Manual.pdf` inside your Macintosh archive.
+### AI-generated soundtrack
+
+The complete new soundtrack, like the new graphics, was generated with AI for this project. It reinterprets the classic music in a polished, jazz-influenced 1990s simulation-game style.
+
+- 17 new tracks cover the title screen, introduction, seasons, Bullet Train, game events, short musical cues, success and failure.
+- The Christmas sequence includes new renditions of **Silent Night**, **Jingle Bells** and **Deck the Halls**.
+- Music and graphics can be switched independently under View, so the original score and original artwork remain available in any combination.
+
+### Eight additional languages
+
+This project adds eight interface translations to the supported English Macintosh edition. German, French and Spanish are joined by Japanese, Simplified Chinese, Dutch, Greek and Italian. Both the game and Construction Set offer all nine languages. The macOS Language menu works from the intro onwards, and the in-window View menu provides the same choice during play and editing. The launcher uses English or German.
+
+Menus, toolbar labels and tooltips, dialogs and reports use the selected language. Some game text may still retain original wording.
+
+### Manuals and help
+
+Help opens an English quick start for the [game](dev/help/index.html) or the [editor](dev/help/construction-set.html). The illustrated manuals are in `docs/AT_Manual.pdf` and `docs/CS_Manual.pdf` inside your Macintosh archive.
 
 ## How it works
 
-The build translates the Macintosh 68000 code ahead of time into native arm64 executables using [MacRecomp](https://github.com/sp00nznet/macrecomp). A compatibility layer handles the Macintosh Toolbox calls. SDL presents the game through Metal, and AppKit provides the launcher and native dialogs. No classic Mac OS installation is required.
+The build translates the Macintosh 68000 code ahead of time into native Universal 2 (arm64 and x86_64) executables using [MacRecomp](https://github.com/sp00nznet/macrecomp). A compatibility layer handles the Macintosh Toolbox calls. SDL presents the game through Metal, and AppKit provides the launcher and native dialogs. No classic Mac OS installation is required.
 
 The [developer folder](dev/README.md) contains the import code, runtime, build scripts and [release checks](dev/VALIDATION.md). Rebuilding requires the same three disk images.
 

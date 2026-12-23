@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Local build](BUILD.md) · [Release verification](VALIDATION.md)
 
-A-Train III 1.0.0 targets arm64 on macOS 26.6. Macintosh **1.0** identifies the supported game. The two version numbers are independent and appear on separate lines in the launcher.
+A-Train III 1.0.0 targets both arm64 and x86_64 (Universal 2) on macOS 11.0 or later. Macintosh **1.0** identifies the supported game. The two version numbers are independent and appear on separate lines in the launcher.
 
 ## What lives here
 

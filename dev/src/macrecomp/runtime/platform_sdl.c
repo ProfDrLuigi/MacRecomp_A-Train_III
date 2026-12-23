@@ -39,6 +39,11 @@ static void toggle_pause(void){
     if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[pause] active=%d tick=%u scene=%llu wall=%llu\n",
         paused,plat_ticks(),(unsigned long long)mr_scene_ticks(),(unsigned long long)now);
 }
+void plat_pause_for_editor(void){
+    if(mr_editor_mode||!mr_game_window_visible()||paused)return;
+    toggle_pause();
+    if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[pause] Construction Set opened\n");
+}
 static int zoom_level=1,effective_zoom,smooth_zoom=1,display_settings_enabled;
 static int selected_width,selected_height,fullscreen_selected,current_language;
 static int presentation_pending=1,train_smoothing_selected;
@@ -828,7 +833,8 @@ static void draw_turn_button(SDL_Rect body){
 }
 static int toolbar_control(int x,int y){
     SDL_Rect src,body;Rect popup;
-    if(!game_presentation||mr_menu_popup_bounds(&popup)||!toolbar_rect(&src,&body)||!art_texture(2000+zoom_level))return 0;
+    if(!game_presentation||mr_menu_popup_bounds(&popup)||!toolbar_rect(&src,&body))return 0;
+    if(modern_toolbar()&&!art_texture(2000+zoom_level))return 0;
     SDL_Rect z=zoom_region(body);
     int turn=modern_toolbar()&&inside_rect(turn_region(body),x,y);
     SDL_Rect speed=speed_region(body);
@@ -1336,13 +1342,49 @@ static void toolbar_background(SDL_Rect body){
     SDL_RenderCopy(ren,artwork,&(SDL_Rect){0,1980,574,98},&strip);
     SDL_RenderCopy(ren,artwork,&(SDL_Rect){0,2080,574,52},&foot);
 }
+// Extra controls in the classic mode share the original toolbar palette.
+// Draw square bevels at native resolution so the additional buttons remain
+// readable at every display size.
+static void classic_control_button(SDL_Rect box,int plus,int enabled){
+    if(box.w<4||box.h<4)return;
+    const int edge=(int)fmax(1.,round(ui_scale));
+    fill_art(box,0x000000);
+    SDL_Rect inside=inset(box,edge);
+    fill_art(inside,0xccccaa);
+    fill_art((SDL_Rect){inside.x,inside.y,inside.w,edge},0xffffff);
+    fill_art((SDL_Rect){inside.x,inside.y,edge,inside.h},0xffffff);
+    fill_art((SDL_Rect){inside.x,inside.y+inside.h-edge,inside.w,edge},0x999977);
+    fill_art((SDL_Rect){inside.x+inside.w-edge,inside.y,edge,inside.h},0x999977);
+    int radius=(int)fmax(1.,fmin(box.w,box.h)*.22),stroke=(int)fmax(1.,round(ui_scale));
+    int x=box.x+box.w/2,y=box.y+box.h/2;
+    uint32_t ink=enabled?0xff000000:0xff777766;
+    fill_menu_rect((SDL_Rect){x-radius,y-stroke/2,2*radius+1,stroke},ink);
+    if(plus)fill_menu_rect((SDL_Rect){x-stroke/2,y-radius,stroke,2*radius+1},ink);
+}
+static void draw_classic_controls(SDL_Rect row,int zoom,const char *label){
+    if(!row.h||!row.w)return;
+    int side=zoom?row.w*140/510:row.w/5;
+    fill_art(row,0x999977);
+    SDL_Rect center={row.x+side,row.y,row.w-2*side,row.h};
+    fill_art(inset(center,1),0xccccaa);
+    sat_caption(inset(center,(int)fmax(2,row.h*.16)),label,MR_TEXT_CENTER,0xff000000);
+    for(int plus=0;plus<2;plus++){
+        SDL_Rect box=zoom?(SDL_Rect){row.x+(plus?row.w-side:0),row.y,side,row.h}:speed_button(row,plus);
+        int enabled=zoom?(plus?zoom_level<5:zoom_level>1):(plus?simulation_speed<10:simulation_speed>0);
+        classic_control_button(inset(box,1),plus,enabled);
+    }
+}
 static void draw_speed_control(SDL_Rect body){
     SDL_Rect row=speed_region(body);
     if(!row.h)return;
-    fill_art(row,0x073135);
-    int w=row.w/5;
     char label[48];
     snprintf(label,sizeof label,"%s %d",sat_string("Speed:"),simulation_speed);
+    if(!modern_toolbar()){
+        draw_classic_controls(row,0,label);
+        return;
+    }
+    fill_art(row,0x073135);
+    int w=row.w/5;
     sat_caption((SDL_Rect){row.x+w+2,row.y+row.h/10,row.w-2*w-4,row.h*4/5},label,MR_TEXT_CENTER,CREAM);
     for(int plus=0;plus<2;plus++){
         SDL_Rect b=speed_button(row,plus);
@@ -1736,11 +1778,15 @@ void plat_present(void){
                 draw_toolbar_grip(toolbar_dest);
                 SDL_RenderCopy(ren,tex,&toolbar_source,&classic);
                 draw_toolbar_labels(toolbar_source,classic);
-                fill_art(z,0x073135);
             }
-            SDL_Texture *controls=art_texture(2000+zoom_level);
-            if(controls)SDL_RenderCopy(ren,controls,NULL,&z);
-            if(modern_toolbar())draw_turn_button(toolbar_dest);
+            if(modern_toolbar()){
+                SDL_Texture *controls=art_texture(2000+zoom_level);
+                if(controls)SDL_RenderCopy(ren,controls,NULL,&z);
+                draw_turn_button(toolbar_dest);
+            }else{
+                char label[16];snprintf(label,sizeof label,"%dx",zoom_level);
+                draw_classic_controls(z,1,label);
+            }
             draw_speed_control(toolbar_dest);
         }
         if(status_rect(&ss,&sd)){

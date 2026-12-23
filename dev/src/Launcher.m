@@ -122,7 +122,12 @@ extern BOOL import_disks(NSURL *url,NSString **error);
         [[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:snapshot atomically:YES];
         return 0;
     }
-    [NSApp activate];
+    NSApplication *application=NSApplication.sharedApplication;
+    if (@available(macOS 14.0, *)) {
+        [application activate];
+    } else {
+        [application activateIgnoringOtherApps:YES];
+    }
     [self.window makeKeyAndOrderFront:nil];
     NSInteger action=[NSApp runModalForWindow:self.window];
     [self.window orderOut:nil];

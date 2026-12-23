@@ -6,12 +6,22 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parent
 VERSION = "1.0.0"
 APP = "A-Train III"
-RELEASE = f"A-Train-III-macOS-arm64-{VERSION}.zip"
+RELEASE = f"A-Train-III-macOS-universal-{VERSION}.zip"
 ART = json.loads((DEV / "assets.json").read_text())
 
 
 def run(*args):
     subprocess.run(args, check=True)
+
+
+def verify_binary(path):
+    archs = subprocess.check_output(["lipo", "-archs", path], text=True).split()
+    if set(archs) != {"arm64", "x86_64"}:
+        raise ValueError(f"{path} must contain arm64 and x86_64")
+    for arch in archs:
+        build = subprocess.check_output(["vtool", "-arch", arch, "-show-build", path], text=True)
+        if not any(line.strip() == "minos 11.0" for line in build.splitlines()):
+            raise ValueError(f"{path} ({arch}) must target macOS 11.0")
 
 
 def assets(source, dest):
@@ -49,6 +59,9 @@ def package():
     app = base / "dist" / (APP + ".app")
     if app.exists():
         parser.error("The output bundle already exists. Move it away before rebuilding.")
+    for binary in (base/"build/atrain", base/"build/editor",
+                   args.sdl2/"lib/libSDL2-2.0.0.dylib", args.sdl3/"lib/libSDL3.0.dylib"):
+        verify_binary(binary)
     root = app / "Contents"
     mac, frameworks, res = (root / n for n in ("MacOS", "Frameworks", "Resources"))
     for d in [mac, frameworks, res]:
@@ -62,8 +75,9 @@ def package():
         shutil.copyfile(DEV / "help" / name, help_dir / name)
     info = dict(CFBundleName=APP, CFBundleDisplayName=APP, CFBundleExecutable=APP,
                 CFBundleIdentifier="de.slsoft.macrecomp.atrain3", CFBundlePackageType="APPL",
-                CFBundleShortVersionString=VERSION, CFBundleVersion="1", CFBundleIconFile="A-Train.icns",
-                NSHighResolutionCapable=True, LSMinimumSystemVersion="26.6", LSArchitecturePriority=["arm64"])
+                CFBundleShortVersionString=VERSION, CFBundleVersion="2", CFBundleIconFile="A-Train.icns",
+                NSHighResolutionCapable=True, LSMinimumSystemVersion="11.0",
+                LSArchitecturePriority=["arm64", "x86_64"])
     (root/"Info.plist").write_bytes(plistlib.dumps(info))
     sdl2 = "libSDL2-2.0.0.dylib"
     for src, name in [(args.sdl2/"lib"/sdl2, sdl2), (args.sdl3/"lib/libSDL3.0.dylib","libSDL3.dylib")]:

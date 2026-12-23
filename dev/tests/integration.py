@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """Exercise the packaged editor and game in isolated, hidden Metal windows."""
-import os, plistlib, shutil, subprocess, struct, sys, tempfile
+import argparse, os, platform, plistlib, shutil, subprocess, struct, tempfile
 from pathlib import Path
 
-if not __debug__ or len(sys.argv) != 3:
-    raise SystemExit('Run with assertions enabled: integration.py <app bundle> <a-train.zip>')
-bundle=Path(sys.argv[1]).resolve()/'Contents'
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument("bundle", type=Path)
+parser.add_argument("media", type=Path)
+parser.add_argument("--arch", choices=("arm64", "x86_64"), help="Force the architecture used for runtime checks")
+parser.add_argument("--smoke", action="store_true", help="Check game/editor launch, editor settings and classic controls")
+args=parser.parse_args()
+if not __debug__:
+    parser.error("Run tests with Python assertions enabled")
+prefix=["/usr/bin/arch", "-"+args.arch] if args.arch else []
+translated=args.arch=="x86_64" and platform.machine()=="arm64"
+bundle=args.bundle.resolve()/'Contents'
 game=bundle/'MacOS/A-Train III'
 editor=bundle/'MacOS/A-Train Construction Set'
 out=Path(tempfile.mkdtemp(prefix='atrain-metal-'))
@@ -21,8 +29,11 @@ with (out/'display.plist').open('wb') as file:
 with (out/'editor-display.plist').open('wb') as file:
     plistlib.dump(dict(Width=960,Height=720,Zoom=1,SmoothZoom=False,Fullscreen=False,
                        Language=0,ToolbarX=0,ToolbarY=-1,GameSpeed=0,SmoothTrains=False,ModernHouses=False),file)
-subprocess.run([game,'--import',Path(sys.argv[2]).resolve()],env=env,check=True)
+subprocess.run([*prefix,game,'--import',args.media.resolve()],env=env,check=True)
 def run(app,name,seconds,**actions):
+    # The translated slice spends more wall-clock time rendering the initial
+    # guest map on an ARM host. Leave time for the same injected menu events.
+    seconds=seconds*2+4 if translated else seconds
     settings=env.copy()
     if app==editor:
         settings['MR_DISPLAY_PREFS_PATH']=str(out/'editor-display.plist')
@@ -33,8 +44,8 @@ def run(app,name,seconds,**actions):
                     MR_RENDER_SHOT=str(out/(name+'.ppm')),**actions)
     log=out/(name+'.log')
     with log.open('wb') as file:
-        subprocess.run([app,"--play"],env=settings,cwd=out,stdout=file,stderr=subprocess.STDOUT,
-                       timeout=seconds+15,check=True)
+        subprocess.run([*prefix,app,"--play"],env=settings,cwd=out,stdout=file,stderr=subprocess.STDOUT,
+                       timeout=seconds+45,check=True)
     data=log.read_text(errors='replace')
     assert 'Native renderer: metal' in data and 'unimplemented' not in data and 'm68k:' not in data, log
     if app==game:
@@ -42,6 +53,55 @@ def run(app,name,seconds,**actions):
         assert all(line=='[view] title=A-Train III' for line in data.splitlines()
                    if line.startswith('[view] title=') and not (name=='launch' and line.startswith('[view] title=A-Train Construction Set ')))
     return data
+
+def check_launch():
+    log=run(game,'launch',12 if translated else 6,
+            MR_ZOOM='4' if translated else '1',
+            MRCLICK='52,10,8' if translated else '52,10,26',MR_MENU_PICK='80,86',
+            MR_EDITOR_SHOT=str(out/'editor.ppm'))
+    assert log.count('[editor] launched pid=')==1 and "OpenRF 'Example_7'" in log
+    assert '[pause] active=1' in log and '[pause] Construction Set opened' in log
+    assert '[pause] active=0' not in log
+    assert (out/'editor.ppm').is_file()
+    print('Game menu, automatic pause and default blank editor landscape OK',flush=True)
+
+def check_editor_menu():
+    # Exercise View in the game window instead of the native macOS menu bar.
+    # The editor omits the two music rows, so Resolution and Language are last.
+    prefs=out/'editor-display.plist'
+    prefs.write_bytes(plistlib.dumps(dict(Width=960,Height=720,Language=0,
+                                          Zoom=2,ModernHouses=True)))
+    log=run(editor,'view-resolution',5,MR_LANGUAGE='en',MR_RESOLUTION='960x720',
+            MRCLICK='310,10,35',MR_VIEW_PICK='310,162',MR_TEST_VIEW_CHOICE='13')
+    assert '[view] menu resolution index=13' in log
+    display=plistlib.loads(prefs.read_bytes())
+    assert (display['Width'],display['Height'])==(1920,1080)
+    log=run(editor,'view-language',5,MR_LANGUAGE='en',MR_RESOLUTION='960x720',
+            MRCLICK='310,10,35',MR_VIEW_PICK='310,181',MR_TEST_VIEW_CHOICE='8')
+    assert '[view] menu language index=8' in log
+    assert plistlib.loads(prefs.read_bytes())['Language']==8
+    print('In-window resolution and language menus OK',flush=True)
+
+def check_classic_controls():
+    display_path=out/'display.plist'
+    display=plistlib.loads(display_path.read_bytes())
+    zoom=4 if translated else 2
+    display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4)
+    display_path.write_bytes(plistlib.dumps(display))
+    log=run(game,'classic-controls',8 if translated else 6,MR_LANGUAGE='en',MR_MODERN_HOUSES='0',
+            MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1')
+    assert f'[toolbar] zoom delta=1 level={zoom+1}' in log
+    assert f'[toolbar] zoom delta=-1 level={zoom}' in log
+    display=plistlib.loads(display_path.read_bytes())
+    assert display['Zoom']==zoom and display['GameSpeed']==4 and not display['ModernHouses']
+    print('Classic zoom and speed controls OK',flush=True)
+
+if args.smoke:
+    check_launch()
+    check_editor_menu()
+    check_classic_controls()
+    shutil.rmtree(out)
+    raise SystemExit(0)
 
 def tiles(path):
     raw=path.read_bytes()
@@ -55,11 +115,7 @@ def tiles(path):
             return struct.unpack_from('>7168H',raw,start+4)
     raise RuntimeError('No tile data')
 
-log=run(game,'launch',6,MRCLICK='52,10,26;52,10,50',MR_MENU_PICK='80,86;80,86',
-        MR_EDITOR_SHOT=str(out/'editor.ppm'))
-assert log.count('[editor] launched pid=')==1 and "OpenRF 'Example_7'" in log
-assert (out/'editor.ppm').is_file()
-print('Game menu, single editor instance and default blank landscape OK',flush=True)
+check_launch()
 for i in range(1,7):
     log=run(editor,f'example{i}',2,MRCLICK='228,10,22',MR_MENU_PICK=f'238,{10+19*i}',
             MR_TEST_TRACK_CURSOR='!362,408,250')
@@ -124,6 +180,8 @@ for language, title in enumerate(('ファイル', '文件', 'Bestand', 'Αρχε
         assert plistlib.loads((out/prefs).read_bytes())['Language']==language
         assert f'[info-ttf] {title} ' in log, log[-1400:]
 print('Five startup languages in game and editor OK')
+check_editor_menu()
+check_classic_controls()
 # This temporary tree includes original data and uncompressed screenshots.
 # Keep diagnostics on failure, clean up a successful run.
 shutil.rmtree(out)

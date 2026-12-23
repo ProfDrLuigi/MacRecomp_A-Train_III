@@ -41,22 +41,27 @@ def unpack(release, tmp):
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     info = plistlib.loads((root / "Info.plist").read_bytes())
     assert info["CFBundleShortVersionString"] == "1.0.0"
-    assert info["LSMinimumSystemVersion"] == "26.6"
+    assert info["LSMinimumSystemVersion"] == "11.0"
+    assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
     for name in BINARIES:
         f = root / name
-        assert subprocess.check_output(["lipo", "-archs", f]).strip() == b"arm64"
-        libs = subprocess.check_output(["otool", "-L", f], text=True)
-        for link in libs.splitlines()[1:]:
-            assert link.strip().startswith(("/System/", "/usr/lib/", "@executable_path/", "@loader_path/")), link
+        archs = subprocess.check_output(["lipo", "-archs", f], text=True).split()
+        assert set(archs) == {"arm64", "x86_64"}, (name, archs)
+        for arch in archs:
+            build = subprocess.check_output(["vtool", "-arch", arch, "-show-build", f], text=True)
+            assert any(line.strip() == "minos 11.0" for line in build.splitlines()), (name, arch, build)
+            libs = subprocess.check_output(["otool", "-arch", arch, "-L", f], text=True)
+            for link in libs.splitlines()[1:]:
+                assert link.strip().startswith(("/System/", "/usr/lib/", "@executable_path/", "@loader_path/")), link
     for name, digest in ASSETS.items():
         assert sha((root / "Resources" / name).read_bytes()) == digest, name
     for name, original in DOCS.items():
         assert (root / "Resources" / name).read_bytes() == (DEV / original).read_bytes()
-    print(f"Signature, arm64, bundled dependencies and {len(files)} allowed files OK")
+    print(f"Signature, Universal 2, macOS 11.0, bundled dependencies and {len(files)} allowed files OK")
     return root
 
 
-def verify_import(root, media, tmp):
+def verify_import(root, media, tmp, arch=None):
     game, editor = root / "MacOS/A-Train III", root / "MacOS/A-Train Construction Set"
     cache = tmp / "Local data"
     folder = tmp / "Macintosh disks"
@@ -71,8 +76,10 @@ def verify_import(root, media, tmp):
                MR_TEST_QUIT_AFTER="1", SDL_AUDIODRIVER="dummy", MR_PREFS_PATH=str(tmp / "prefs"),
                MR_DISPLAY_PREFS_PATH=str(tmp / "display.plist"))
 
+    prefix = ["/usr/bin/arch", "-" + arch] if arch else []
+
     def run(binary, *args, error=None):
-        proc = subprocess.run([binary, *args], env=env, cwd=tmp, capture_output=True,
+        proc = subprocess.run([*prefix, binary, *args], env=env, cwd=tmp, capture_output=True,
                               timeout=15, text=True, errors="replace")
         assert proc.returncode == (2 if error else 0), (args, proc.stderr[-500:])
         if error:
@@ -150,12 +157,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release", type=Path)
     parser.add_argument("media", type=Path)
+    parser.add_argument("--arch", choices=("arm64", "x86_64"), help="Force the architecture used for runtime checks")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run tests with Python assertions enabled")
     with tempfile.TemporaryDirectory(prefix="atrain-release-") as work:
         tmp = Path(work)
-        verify_import(unpack(args.release.resolve(), tmp), args.media.resolve(), tmp)
+        verify_import(unpack(args.release.resolve(), tmp), args.media.resolve(), tmp, args.arch)
 
 
 if __name__ == "__main__":

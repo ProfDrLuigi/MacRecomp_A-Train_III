@@ -125,7 +125,7 @@ def main():
     configure = ["cmake", "-S", "work/atrain-diagnostic", "-B", "build",
                  "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_C_FLAGS_DEBUG=-O0 -g0",
                  "-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g0","-DCMAKE_OBJC_FLAGS_DEBUG=-O1 -g0",
-                 "-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=26.6",
+                 "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0",
                  "-DSDL2_DIR="+str(sdl/"lib/cmake/SDL2")]
     run(*configure)
     run("cmake", "--build", "build", "--target", "prepare_driver", "-j", "6")

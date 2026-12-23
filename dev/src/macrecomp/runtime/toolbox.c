@@ -2045,14 +2045,19 @@ static void apply_view_action(int action){
     case 14:plat_toggle_lot_boundaries();break;
 #ifdef __APPLE__
     case 16:{extern void plat_choose_ui_sizes(void);plat_choose_ui_sizes();break;}
+    case 30:case 31:{
+        extern void plat_choose_view_setting(int language);
+        plat_choose_view_setting(action==31);
+        break;
+    }
 #endif
     default:if(action>=1000)plat_select_resolution(action-1000);break;
     }
     applying_view=0;
 }
-static const char *view_items[]={"Full Screen","Smooth Zoom","Smooth Train Motion","Graphics - Original","Graphics - Modern","Music - Original","Music - Modern","Property lines","Windows and Toolbar..."};
+static const char *view_items[]={"Full Screen","Smooth Zoom","Smooth Train Motion","Graphics - Original","Graphics - Modern","Music - Original","Music - Modern","Property lines","Windows and Toolbar...","Resolution","Language"};
 // Keep native action IDs stable, including 5 for full screen.
-static const int view_actions[]={5,6,9,10,11,17,18,14,16};
+static const int view_actions[]={5,6,9,10,11,17,18,14,16,30,31};
 enum { VIEW_COUNT=sizeof(view_items)/sizeof(view_items[0]) };
 _Static_assert(VIEW_COUNT==sizeof(view_actions)/sizeof(view_actions[0]),"view actions");
 // The editor uses its own palette, drawing functions and tool indexes.
@@ -3034,7 +3039,8 @@ static uint32_t track_view_menu(void){
         if(plat_quit_requested())exit(0);
         poll_system_tasks();struct timespec delay={0,10000000};nanosleep(&delay,0);
     }
-    /* Action IDs 7 and 8 belong to the separate language menu. */
+    /* Resolve the choice once the popup has closed. Native setting dialogs
+     * can then run without leaving a stale guest menu on screen. */
     menu_active=menu_hover=-1;apply_view_action(choice>0&&choice<=visible_view_items()?view_actions[view_item_index(choice-1)]:0);plat_present();return 0;
 }
 static uint32_t track_menu(int h,int v) {

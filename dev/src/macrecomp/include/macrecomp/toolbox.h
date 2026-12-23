@@ -15,6 +15,7 @@
 extern int qd_width,qd_height,mr_editor_mode;
 extern const char *mr_initial_document;
 void plat_launch_editor(void);
+void plat_pause_for_editor(void);
 #define QD_W qd_width
 #define QD_H qd_height
 

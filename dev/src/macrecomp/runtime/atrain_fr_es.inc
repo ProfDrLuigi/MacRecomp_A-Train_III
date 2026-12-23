@@ -219,6 +219,8 @@
     {"Edit", "\203dition", "Edici\227n"},
     {"Windows", "Fen\220tres", "Ventanas"},
     {"View", "Affichage", "Vista"},
+    {"Resolution", "R\216solution", "Resoluci\227n"},
+    {"Language", "Langue", "Idioma"},
     {"Undo", "Annuler", "Deshacer"},
     {"Cut", "Couper", "Cortar"},
     {"Copy", "Copier", "Copiar"},

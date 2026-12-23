@@ -320,6 +320,7 @@ int plat_ttf_paragraph(uint32_t *frame,int width,int height,const char *text,int
 }
 
 extern void mr_queue_view_action(int action);
+extern void plat_pause_for_editor(void);
 extern int plat_get_zoom(void);
 extern int plat_get_smoothing(void);
 extern int plat_get_train_smoothing(void);
@@ -328,6 +329,67 @@ extern int plat_is_fullscreen(void);
 extern int plat_refresh_resolution_modes(void);
 extern int plat_resolution_at(int index,int *width,int *height);
 extern void plat_get_resolution(int *width,int *height);
+extern void plat_select_resolution(int index);
+extern void plat_set_language(int language);
+
+static NSArray<NSString *> *language_names(void) {
+    return @[@"English",@"Deutsch",@"Français",@"Español",@"日本語",@"简体中文",@"Nederlands",@"Ελληνικά",@"Italiano"];
+}
+
+// Keep the in-window View menu usable even when the macOS menu bar is
+// hidden in full screen. Use the same choices and settings as the native menus.
+void plat_choose_view_setting(int language) {
+    @autoreleasepool {
+        NSMutableArray<NSString *> *choices=[NSMutableArray array];
+        NSInteger selected=0;
+        NSString *title;
+        if(language){
+            title=ui_label(@[@"Language",@"Sprache",@"Langue",@"Idioma"]);
+            [choices addObjectsFromArray:language_names()];
+            selected=plat_get_language();
+        }else{
+            title=ui_label(@[@"Resolution",@"Auflösung",@"Résolution",@"Resolución"]);
+            int current_width,current_height;
+            plat_get_resolution(&current_width,&current_height);
+            int count=plat_refresh_resolution_modes();
+            for(int i=0;i<count;i++){
+                int width,height;
+                if(!plat_resolution_at(i,&width,&height))continue;
+                if(width==current_width&&height==current_height)selected=choices.count;
+                [choices addObject:[NSString stringWithFormat:@"%d × %d",width,height]];
+            }
+        }
+        if(!choices.count)return;
+        NSAlert *alert=[[[NSAlert alloc]init] autorelease];
+        alert.messageText=title;
+        NSPopUpButton *picker=[[[NSPopUpButton alloc]initWithFrame:NSMakeRect(0,0,290,30)
+                                                           pullsDown:NO] autorelease];
+        [picker addItemsWithTitles:choices];
+        [picker selectItemAtIndex:selected];
+        [picker setAccessibilityLabel:title];
+        alert.accessoryView=picker;
+        [alert addButtonWithTitle:ui_label(@[@"Apply",@"Übernehmen",@"Appliquer",@"Aplicar"])];
+        [alert addButtonWithTitle:ui_label(@[@"Cancel",@"Abbrechen",@"Annuler",@"Cancelar"])];
+        // Hidden-window regression tests drive the selection from the same
+        // popup and then exercise the normal settings callbacks.
+        const char *test=getenv("MR_TEST_HIDDEN_WINDOW")?getenv("MR_TEST_VIEW_CHOICE"):NULL;
+        BOOL accepted=NO;
+        if(test){
+            NSInteger index=atoi(test);
+            if(index>=0&&index<(NSInteger)choices.count){
+                [picker selectItemAtIndex:index];
+                accepted=YES;
+            }
+        }else accepted=[alert runModal]==NSAlertFirstButtonReturn;
+        if(accepted){
+            int index=(int)picker.indexOfSelectedItem;
+            if(language)plat_set_language(index);
+            else plat_select_resolution(index);
+            if(getenv("MR_VIEW_TRACE"))
+                fprintf(stderr,"[view] menu %s index=%d\n",language?"language":"resolution",index);
+        }
+    }
+}
 @interface ATrainScaleControl : NSSlider
 @property(nonatomic,strong) NSTextField *readout;
 @end
@@ -376,6 +438,7 @@ void plat_launch_editor(void){
     @autoreleasepool {
         if(editor.running){
             NSRunningApplication *other=[NSRunningApplication runningApplicationWithProcessIdentifier:editor.processIdentifier];
+            plat_pause_for_editor();
             [other activateWithOptions:NSApplicationActivateAllWindows];
             return;
         }
@@ -405,6 +468,7 @@ void plat_launch_editor(void){
         NSError *error=nil;
         if([task launchAndReturnError:&error]){
             editor=task;
+            plat_pause_for_editor();
             if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[editor] launched pid=%d\n",task.processIdentifier);
         }else{
             [task release];
@@ -449,9 +513,26 @@ void plat_launch_editor(void){
     }
 }
 @end
+// Cover a Construction Set instance opened separately from the running game.
+static void observe_editor_activation(void){
+    if(mr_editor_mode)return;
+    NSNotificationCenter *center=NSWorkspace.sharedWorkspace.notificationCenter;
+    for(NSString *name in @[NSWorkspaceDidLaunchApplicationNotification,
+                            NSWorkspaceDidActivateApplicationNotification]){
+        [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+                       usingBlock:^(NSNotification *notice){
+            NSRunningApplication *other=notice.userInfo[NSWorkspaceApplicationKey];
+            NSURL *directory=NSBundle.mainBundle.executableURL.URLByDeletingLastPathComponent;
+            NSURL *editorURL=[directory URLByAppendingPathComponent:@"A-Train Construction Set"];
+            if([other.executableURL.URLByStandardizingPath isEqual:editorURL.URLByStandardizingPath])
+                plat_pause_for_editor();
+        }];
+    }
+}
 void plat_install_view_menu(void) {
     if(!NSApp)return;
     @autoreleasepool {
+        observe_editor_activation();
         static ATrainViewCommands *target;
         target=[[ATrainViewCommands alloc]init];
         NSMenu *bar=NSApp.mainMenu;
@@ -510,7 +591,7 @@ void plat_install_view_menu(void) {
         parent.submenu=menu;[bar addItem:parent];
         NSMenuItem *language=[[NSMenuItem alloc]initWithTitle:@"Sprache" action:nil keyEquivalent:@""];
         NSMenu *languageMenu=[[NSMenu alloc]initWithTitle:@"Sprache"];
-        NSArray *languages=@[@"English",@"Deutsch",@"Français",@"Español",@"日本語",@"简体中文",@"Nederlands",@"Ελληνικά",@"Italiano"];
+        NSArray *languages=language_names();
         for(NSInteger i=0;i<languages.count;i++){
             NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:languages[i] action:@selector(choose:) keyEquivalent:@""];
             item.target=target;item.tag=mr_language_tag((int)i);[languageMenu addItem:item];

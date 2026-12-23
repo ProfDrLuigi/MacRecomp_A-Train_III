@@ -201,6 +201,8 @@
     {"Edit", "Bearbeiten"},
     {"Windows", "Fenster"},
     {"View", "Ansicht"},
+    {"Resolution", "Aufl\232sung"},
+    {"Language", "Sprache"},
     {"Undo", "Widerrufen"},
     {"Cut", "Ausschneiden"},
     {"Copy", "Kopieren"},
