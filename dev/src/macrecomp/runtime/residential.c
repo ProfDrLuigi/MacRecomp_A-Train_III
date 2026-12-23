@@ -315,6 +315,7 @@ static unsigned rail_lot_slot(unsigned n,unsigned cell,const uint8_t *map,int tu
     }
     return sides?MR_BASE_TILES+16*(sides-1)+n-156:n;
 }
+static void park_prepare(void);
 static int read_art(void){
     static int loaded;
     if(loaded)return 1;
@@ -401,6 +402,7 @@ static int read_art(void){
             if(lawn_texel(sprites.art[0][id][y][x]))
                 sprites.art[0][id][y][x].a=sprites.art[1][id][y][x].a=0;
     }
+    park_prepare();
     // stage_art pads unused blocks. Partially transparent blocks need their
     // original alpha to show the ground between branches.
     for(unsigned n=0;n<COUNT;n++){
@@ -476,6 +478,20 @@ uint32_t mr_house_source(uint32_t source,unsigned *slot,unsigned cell){
         seen[*slot]=1;fprintf(stderr,"[housing] resource=%u seen=%u\n",FIRST+*slot,++seen_count);
     }
     if(*slot>=156&&*slot<172)*slot=rail_lot_slot(*slot,cell,mr_track_map(),mr_map_turn);
+    // Retain the resort's atlas ID but clip it to the same slope as
+    // neighbouring terrain, including the two shallow reverse views.
+    int slope=mr_ski_slope(*slot,mr_map_turn);
+    if(slope){
+        static int mask[MR_SKI_END-MR_SKI_FIRST];
+        int i=*slot-MR_SKI_FIRST;
+        if(mask[i]!=slope){
+            mask[i]=slope;
+            // Keep the occlusion test in sync with the indexed blit.
+            memcpy(indices+1+*slot*1024,indices+1+slope*1024,1024);
+            memcpy(mr_house_edge+1+*slot*1024,mr_house_edge+1+slope*1024,1024);
+        }
+        return proxy_base+slope*512;
+    }
     return proxy_base+*slot*512;
 }
 static int detailed_lot(unsigned tile){
@@ -879,13 +895,17 @@ static void surface_ripple(SDL_Renderer *ren,int x,int y,float dx,float dy,unsig
 #endif
 // Stage a bounded group of independent tiles on CPU workers. The SDL
 // renderer and all texture operations stay on the main thread.
+#include "park_rides.inc"
+#include "ski_area.inc"
 enum { STAGING_TILES=16 };
-typedef struct {int n[STAGING_TILES],scale,premultiplied;} AtlasWork;
+typedef struct {int n[STAGING_TILES],scale,premultiplied;uint32_t now;} AtlasWork;
 static RGBA staging[STAGING_TILES][258*258];
 static void stage_art(void *ctx,size_t index){
     const AtlasWork *job=ctx;
     int n=job->n[index],premultiplied=job->premultiplied,scale=job->scale;
     int step=8/scale,tile=32*scale,pitch=tile+2,bytes=pitch*4;
+    ParkFrame ride=park_animated(n)?park_paint(n,job->now):
+                   mr_ski_slope(n,mr_map_turn)?ski_paint(n,job->now):NULL;
     RGBA *base=staging[index];
     RGBA *start=(RGBA*)base+bytes/4+1;
     for(int y=0;y<tile;y++){
@@ -893,6 +913,11 @@ static void stage_art(void *ctx,size_t index){
         for(int x=0;x<tile;x++){
             unsigned r=0,g=0,b=0,a=0;
             for(int j=0;j<step;j++)for(int i=0;i<step;i++){
+                if(ride){
+                    RGBA p=ride[y*step+j][x*step+i];
+                    r+=p.r*p.a;g+=p.g*p.a;b+=p.b*p.a;a+=p.a;
+                    continue;
+                }
                 RGBA d=sprites.art[0][n][y*step+j][x*step+i];
                 if(!d.a)continue;
                 RGBA v=sprites.art[1][n][y*step+j][x*step+i];
@@ -968,7 +993,32 @@ static int prepare_atlas(SDL_Renderer *ren,int scale,const SDL_Rect *view){
             }
         }
     }
-    AtlasWork work={.scale=scale,.premultiplied=premultiplied};
+    AtlasWork work={.scale=scale,.premultiplied=premultiplied,.now=(uint32_t)mr_scene_ticks()};
+    static uint32_t last_ride[PARK_LAST-PARK_FIRST+1];
+    for(int n=PARK_FIRST;n<=PARK_LAST;n++)if(need[n]&&park_animated(n)){
+        uint32_t *last=&last_ride[n-PARK_FIRST];
+        if(!current_art[n]||work.now-*last>=30){
+            current_art[n]=0;*last=work.now;
+        }
+    }
+    // All four parts of a visible slope need the same animation time.
+    // Rebuild its fixed scenery on the main thread before staging starts.
+    static int facing[2]={-1,-1};
+    static uint32_t ski_time[2];
+    for(int group=0;group<2;group++){
+        int first=MR_SKI_FIRST+4*group,visible=0,refresh=facing[group]!=mr_map_turn;
+        for(int i=first;i<first+4;i++)if(need[i]){
+            visible=1;
+            if(!current_art[i])refresh=1;
+        }
+        if(!visible||(!refresh&&work.now-ski_time[group]<30))continue;
+        for(int i=first;i<first+4;i++){
+            if(facing[group]!=mr_map_turn)ski_ground(i,ski_view(i,mr_map_turn));
+            current_art[i]=0;
+        }
+        facing[group]=mr_map_turn;
+        ski_time[group]=work.now;
+    }
     int used=0;
     for(int i=0;i<=COUNT;i++){
         if(i<COUNT&&need[i]&&!current_art[i])work.n[used++]=i;
@@ -1128,7 +1178,7 @@ static SDL_Vertex crop_vertex(unsigned address,int offset,float row,float x,floa
     SDL_Color color={alpha,alpha,alpha,alpha};
     return (SDL_Vertex){{x,y},color,{u,v}};
 }
-static void draw_crop_row(SDL_Renderer *ren,int y,float dx,float dy,float aa,int *count){
+static int draw_crop_row(SDL_Renderer *ren,int y,float dx,float dy,float aa,int *count){
     int row=y&1;
     float v=(y+.5f)*dy;
     for(int k=0;k<crop_count[row];k++){
@@ -1136,7 +1186,13 @@ static void draw_crop_row(SDL_Renderer *ren,int y,float dx,float dy,float aa,int
         unsigned a=join.a,b=join.b;
         int left=a%32<16?0:2,right=2-left;
         float l=(join.x+left)*dx,r=(join.x+right)*dx;
-        if(*count+3>BATCH){submit(ren,*count);*count=0;}
+        // The next ordinary quad is written before its count is
+        // incremented. Never return an exactly full batch to that loop.
+        if(*count+3>=BATCH){
+            if(trace&&*count+3==BATCH)fprintf(stderr,"[housing] full field boundary\n");
+            if(!submit(ren,*count))return 0;
+            *count=0;
+        }
         SDL_Vertex *q=vertices+4*(*count);
         SDL_Vertex tl=crop_vertex(a,left,.5f,l,v-aa,255),tr=crop_vertex(a,right,.5f,r,v-aa,255);
         SDL_Vertex te=crop_vertex(a,right,1,r,v+dy-aa,255);
@@ -1148,6 +1204,7 @@ static void draw_crop_row(SDL_Renderer *ren,int y,float dx,float dy,float aa,int
         *count+=3;
     }
     crop_count[row]=0;
+    return 1;
 }
 // Two interlocking diamonds meet in two-column steps. Replace just the
 // exposed half-rows with the projected diagonal. A one-device-pixel ramp
@@ -1169,6 +1226,8 @@ static void ground_edges(SDL_Renderer *ren,int pos,int start,int end,int y,unsig
         if(a/1024==b/1024&&(a/1024<=3||a/1024==48||a/1024==251||
                              (a/1024>=172&&a/1024<180)))continue;
         if(runway_tile(a/1024)&&runway_tile(b/1024))continue;
+        // The entire ski surface already matches across the join.
+        if(mr_ski_slope(a/1024,mr_map_turn)&&mr_ski_slope(b/1024,mr_map_turn))continue;
         if(a/1024>=184&&a/1024<=187&&b/1024>=184&&b/1024<=187)continue;
         // Grass texture varies even within a tile. Do not flatten its
         // natural variation into little triangles along a shared lawn.
@@ -1462,6 +1521,38 @@ void mr_buffer_foreground(SDL_Renderer *ren,const SDL_Rect *view,int px,int py){
         }
     }
 }
+// Scrolls can leave a strip of the indexed bitmap with no matching
+// modern tiles. The old "found != 0" check also counted independent
+// decorations, so even one surviving building hid an incomplete redraw.
+static int missing_strip(const SDL_Rect *view){
+    int consecutive=0;
+    for(int y=0;y<view->h;y++){
+        const uint64_t *row=placed+(view->y+y)*STRIDE+view->x;
+        int valid=0;
+        for(int x=0;x<view->w;x+=8)valid+=row[x]!=0;
+        consecutive=valid*16<view->w?consecutive+1:0;
+        if(consecutive>=3)return 1;
+    }
+    return 0;
+}
+// A partial alpha block on a hill crest may have no opaque pixel
+// below it. Back only bare white gaps with a patch of the grass atlas.
+// Do this before the edge pass so tree silhouettes remain intact.
+static void back_terrain(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *frame,float dx,float dy){
+    for(int y=0;y<view->h;y++){
+        const uint32_t *line=frame+(view->y+y)*QD_W+view->x;
+        const uint64_t *row=placed+(view->y+y)*STRIDE+view->x;
+        for(int x=0;x<view->w;x++){
+            if(line[x]!=0xffffffff)continue;
+            uint64_t stack=row[x]&((UINT64_C(1)<<60)-1);
+            while(stack&&indices[stack&MR_ART_MASK]==7)stack>>=MR_ART_BITS;
+            if(stack)continue;
+            int u=10+(view->x+x)%12,v=5+(view->y+y)%5;
+            atlas_rect(ren,x*dx,y*dy,dx,dy,1+u*tex_scale,1+v*tex_scale,tex_scale,tex_scale);
+        }
+    }
+    atlas_flush(ren);
+}
 int mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *frame,int interpolating){
     stop_count=0;
     if(!mr_houses_enabled)return 1;
@@ -1469,6 +1560,16 @@ int mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fram
 
     int w=view->w,h=view->h,lw,lh,ow,oh;
     if(view->x<0||view->y<0||w<1||h<1||view->x+w>QD_W||view->y+h>QD_H)return 0;
+    static int retry_strip;
+    if(missing_strip(view)){
+        if(!mr_map_frame_ready())return 0;
+        if(!retry_strip){
+            retry_strip=1;
+            if(trace)fprintf(stderr,"[housing] refreshing incomplete strip\n");
+            mr_refresh_map();
+            return 0;
+        }
+    }else retry_strip=0;
     if(SDL_GetRendererOutputSize(ren,&ow,&oh))return 0;
     SDL_RenderGetLogicalSize(ren,&lw,&lh);
     if(lw<=0||lh<=0){lw=ow;lh=oh;}
@@ -1494,6 +1595,7 @@ int mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fram
     const int pitch=32*scale+2;
     const float du=1.f/(COLS*pitch),dv=1.f/(ROWS*pitch),dx=(float)lw/w,dy=(float)lh/h;
     const SDL_Color white={255,255,255,255};
+    back_terrain(ren,view,frame,dx,dy);
     int count=0,found=0;
     crop_count[0]=crop_count[1]=0;
     const float ground_aa=fminf(.42f*dy,.62f*lh/oh);
@@ -1635,7 +1737,9 @@ int mr_houses_render(SDL_Renderer *ren,const SDL_Rect *view,const uint32_t *fram
             found+=x-start;
             if(++count==BATCH){if(!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return 0;}count=0;}
         }
-        if(!shift&&y)draw_crop_row(ren,y-1,dx,dy,ground_aa,&count);
+        if(!shift&&y&&!draw_crop_row(ren,y-1,dx,dy,ground_aa,&count)){
+            SDL_SetRenderDrawBlendMode(ren,saved);return 0;
+        }
       }
       if(count&&!submit(ren,count)){SDL_SetRenderDrawBlendMode(ren,saved);return 0;}
       count=0;

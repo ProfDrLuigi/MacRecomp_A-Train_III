@@ -43,6 +43,8 @@ def run(app,name,seconds,**actions):
         settings.update(MR_RESOLUTION='1920x1080',
                         MR_BUTTONCLICK='960,540,16' if intel_test else '960,540,100',
                         MR_MODALCLICK='990,505,8;939,625,24' if intel_test else '990,505,50;939,625,150')
+    if 'MR_MODALCLICK' in actions:
+        settings['MR_MODALCLICK']=actions.pop('MR_MODALCLICK')
     settings.update(MR_PREFS_PATH=str(out/(app.name+'.prefs')), MR_TEST_QUIT_AFTER=str(seconds),
                     MR_RENDER_SHOT=str(out/(name+'.ppm')),**actions)
     log=out/(name+'.log')
@@ -122,6 +124,37 @@ def check_preferences(modern):
             assert display['ModernHouses']==(not modern if applied else modern), display
             assert ((display['Width'],display['Height'])!=(1920,1080))==applied, display
     print('Game and editor menus, preferences apply and cancel OK, modern =',modern,flush=True)
+
+def check_ski_advisor():
+    # Exercise the actual TextEdit paragraph, including both encodings.
+    titles=('Ski Resort Construction:', 'Skigebiet bauen', 'Construire une station de ski',
+            'Construir una estación de esquí', 'スキー場の建設', '建造滑雪场', 'Een skigebied aanleggen',
+            'Κατασκευή χιονοδρομικού κέντρου', 'Costruire una stazione sciistica')
+    for lang,title in enumerate(titles):
+        (out/'display.plist').write_bytes(plistlib.dumps(dict(
+            Width=1920,Height=1080,Zoom=4,PanelScale=100,ToolbarScale=100,
+            ModernHouses=True,ToolbarBottom=False,GameSpeed=0,Language=lang)))
+        name=f'ski-{lang}'
+        run(game,name,5,MR_TEST_TOOLS='f',MR_TEST_TRACK_CURSOR='!728,444,350',MR_TTF_TRACE='1')
+        data=(out/(name+'.log')).read_bytes()
+        assert ('[info-ttf] '+title+'\r').encode('utf-8' if lang>=4 else 'mac_roman') in data, name
+        if lang:
+            assert b'[info-ttf] Ski Resort Construction:' not in data, name
+    print('Ski advisor rendered in all nine languages',flush=True)
+
+def check_schedule_switch():
+    # The fifth scenario has two real junctions. Changing the first
+    # changes the break in the diagram without changing any label.
+    (out/'display.plist').write_bytes(plistlib.dumps(dict(
+        Width=1920,Height=1080,Zoom=4,PanelScale=100,ToolbarScale=100,
+        ModernHouses=True,ToolbarBottom=False,GameSpeed=0,Language=1)))
+    log=run(game,'schedule-switch',7,MR_TEST_TOOLS='d',MR_PANEL_TRACE='1',
+            MR_MODALCLICK='990,577,8;939,625,24' if intel_test else '990,577,50;939,625,150',
+            MR_TEST_TRACK_CURSOR='!705,485,300;!715,690,400;!715,715,450;!715,745,900')
+    routes=[int(n) for n in re.findall(r'\[schedule\] route=(\d+)',log) if int(n)]
+    assert len(set(routes))>=2, routes
+    assert re.findall(r'\[schedule\] press=(\d+)',log)==['0','1','2'], log[-1200:]
+    print('Switch diagram, route change, test run and end test OK',flush=True)
 
 def check_zoom():
     # Cross multiple atlas resolutions with both input paths. Check the
@@ -370,6 +403,8 @@ for language, title in enumerate(('ファイル', '文件', 'Bestand', 'Αρχε
         assert plistlib.loads((out/prefs).read_bytes())['Language']==language
         assert f'[info-ttf] {title} ' in log, log[-1400:]
 print('Five startup languages in game and editor OK')
+check_ski_advisor()
+check_schedule_switch()
 check_zoom()
 check_preferences(False)
 check_preferences(True)

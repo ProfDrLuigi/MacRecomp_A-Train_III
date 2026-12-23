@@ -1979,6 +1979,11 @@ int mr_text_columns(const char *s){
 }
 const char *mr_localized_message(const char *text,int length){
     if(!plat_get_language()||length<1)return text;
+    // Key the ski advisor by its heading. TextEdit can supply the body
+    // with different line breaks and padding. Keep the English text intact.
+    static const char ski_help[]="Ski Resort Construction:";
+    if(length>(int)sizeof ski_help-1&&!memcmp(text,ski_help,sizeof ski_help-1))
+        length=sizeof ski_help-1;
     if(plat_get_language()>=MR_JA){
         if(mr_editor_mode&&length==4&&!memcmp(text,"Cash",4))
             return mr_extra_string("Starting capital",16);
@@ -2606,6 +2611,16 @@ void mr_map_frame(const uint32_t *composed,uint32_t *frame){
     }
     if(mr_houses_enabled)mr_houses_palette(colors);
     track_guide_frame(frame,content,colors);
+    if(mr_houses_enabled){
+        // A partial desktop repaint can leave stale colours behind after
+        // scrolling. Compare the artwork with the same indexed backing
+        // that supplied its addresses, including rows outside windows.
+        // Modern tool outlines and panels are composited separately.
+        Rect bounds;
+        if(mr_game_content_bounds(&bounds,NULL))
+            restore_guide(frame,content,colors,bounds.left,bounds.top,bounds.right,bounds.bottom);
+        return;
+    }
     for(int i=0;i<g_nwins;i++){
         if(i==map||!g_wins[i]||!m68k_r8(g_wins[i]+110))continue;
         Rect b=g_win_bounds[i],r;

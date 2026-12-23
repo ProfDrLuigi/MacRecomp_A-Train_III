@@ -30,6 +30,8 @@ typedef struct {
     uint16_t cell;
     unsigned pixels,point_count,braking;
     int arrival_load;
+    uint32_t rest_ms;
+    int stopped_frame;
     MotionPoint path[MAX_PATH_POINTS];
 } Animation;
 typedef struct {
@@ -423,6 +425,13 @@ static void mr_train_direction_click(unsigned id,unsigned x,unsigned y){
     if(s.active&&id==mr_train_registry().selected&&
        (cell==s.cells[0]||cell==s.cells[s.count-1]))confirmed_train=id;
 }
+static int sprite_padding(unsigned slot){
+    // Leave room above the two coaster crests for the moving cars.
+    if(mr_houses_enabled&&(slot==228||slot==230))return 2;
+    // Seen from behind, the steep slopes have a 16-row anchor instead of 23.
+    if(mr_houses_enabled&&mr_ski_slope(slot,mr_map_turn)>=11)return -7;
+    return mr_rail_padding(slot);
+}
 void mr_train_motion_begin_call(MRTrainDrawCall *call,uint32_t addr,uint32_t caller,uint32_t sp,uint32_t frame){
     if(addr==mr_train_direction_entry){
         mr_train_direction_click(m68k_r32(sp),m68k_r32(sp+4),m68k_r32(sp+8));
@@ -485,7 +494,7 @@ void mr_train_motion_begin_call(MRTrainDrawCall *call,uint32_t addr,uint32_t cal
             }
         }
     }
-    int padding=mr_rail_padding(call->house);
+    int padding=sprite_padding(call->house);
     if(padding){
         call->y-=padding;
         m68k_w32(sp+12,call->y);
@@ -518,7 +527,7 @@ static void record_blit(const MRTrainDrawCall *call){
     unsigned height=0;
     uint32_t heights=m68k_r32(height_slot);
     if(id<432&&heights&&heights<=M.memsize-432){
-        height=m68k_r8(heights+id)+mr_rail_padding(call->house);sprite_heights[id]=height;
+        height=m68k_r8(heights+id)+sprite_padding(call->house);sprite_heights[id]=height;
     }
     static uint8_t traced[432];
     static int trace=-1;
@@ -896,17 +905,29 @@ void mr_train_motion_end_call(const MRTrainDrawCall *call){
             // The guest writes the dwell countdown after the final blit.
             // Byte 19 alone would also brake through trains and departures.
             if(current.active&&current.count==movement.count&&
-               memcmp(current.cells,movement.cells,sizeof current.cells)&&
-               (current.dwell||reached_buffer(mr_track_map(),movement,current))){
+               ((movement.freight&&current.loads!=movement.loads)||
+                (memcmp(current.cells,movement.cells,sizeof current.cells)&&
+                 (current.dwell||reached_buffer(mr_track_map(),movement,current))))){
                 Animation *cars=animations[current.id];
                 // The original books the transfer at the start of the final
                 // interpolated step. Keep both sides of it visible until rest.
                 if(current.id<25)remember_transfer(current);
-                for(int i=0;i<current.count;i++)if(cars[i].cell==current.cells[i]&&!cars[i].braking){
-                    // Double the last interval to match the incoming speed.
-                    cars[i].duration*=2;
-                    cars[i].braking=1;
-                    cars[i].arrival_load=movement.loads;
+                int exchange=movement.freight&&current.loads!=movement.loads;
+                for(int i=0;i<current.count;i++)if(cars[i].cell==current.cells[i]){
+                    Animation *a=cars+i;
+                    if(!a->braking){
+                        a->arrival_load=movement.loads;
+                        a->braking=1;
+                        a->duration*=2;
+                    }
+                    if(exchange){
+                        // Reserve part of the final interval for standing still.
+                        // A double-length brake can otherwise outlast the dwell
+                        // at high speed, carrying the train straight into reverse.
+                        uint32_t step=a->duration/2;
+                        a->duration=step+(step>100?step/3:0);
+                        a->rest_ms=step>300?150:step/2;
+                    }
                 }
                 if(getenv("MR_TRAIN_STOP_TRACE"))fprintf(stderr,"[brake] train=%u cell=%u dwell=%d duration=%u ms\n",
                     current.id,current.cells[0],current.dwell,cars->duration);
@@ -1199,11 +1220,29 @@ void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,
     for(unsigned id=0;id<TRAINS;id++){
         int first=count;
         TrainState state=mr_houses_enabled?train_state(id):(TrainState){0};
+        int hold=0;
         if(state.active&&state.freight&&id<25){
             Animation *lead=&animations[id][0];
             int actual=state.loads;
             if(mr_train_motion_enabled&&lead->braking&&lead->cell==state.cells[0]&&
-               now-lead->start<lead->duration){
+               lead->arrival_load!=actual){
+                // Use the entire consist, including obscured wagons. Show at
+                // least one stationary frame with the old load on both sides.
+                int stopped=1;
+                for(int j=0;j<state.count;j++){
+                    Animation *car=&animations[id][j];
+                    if(car->cell!=state.cells[j])continue;
+                    uint32_t elapsed=now-car->start;
+                    if(elapsed<car->duration)stopped=0;
+                    if(elapsed<car->duration+car->rest_ms)hold=1;
+                }
+                if(stopped&&!lead->stopped_frame){
+                    lead->stopped_frame=1;hold=1;
+                    if(getenv("MR_LOAD_TRACE"))fprintf(stderr,"[cargo-rest] time=%u id=%u cell=%u\n",
+                                                       now,id,state.cells[0]);
+                }
+            }
+            if(hold){
                 state.loads=lead->arrival_load;
                 for(int j=0;j<CARS-1;j++){
                     Transfer lot=arrival[id][j];
@@ -1222,7 +1261,7 @@ void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,
         }
         for(int slot=0;slot<CARS;slot++){
             Animation *a=&animations[id][slot],rest={0};
-            if(a->cell&&(!mr_train_motion_enabled||now-a->start>=a->duration||
+            if(a->cell&&(!mr_train_motion_enabled||(!hold&&now-a->start>=a->duration)||
                 (mr_houses_enabled&&(!state.active||slot>=state.count||state.cells[slot]!=a->cell))))
                 *a=(Animation){0};
             // Overlapping rail ends are drawn in the terrain pass. Keep

@@ -286,11 +286,67 @@ static void schedule_cursor(Panel *p,SDL_Rect m){
         fill_menu_rect((SDL_Rect){m.x,y-k,m.w,2*k+1},tint);
     }
 }
+// These three momentary controls are not latched like the stop times.
+// Keep feedback visible across the guest's immediate enable/disable update.
+static SDL_Rect schedule_actions[3];
+static uint32_t schedule_owner,schedule_pressed_owner,schedule_until;
+static int schedule_pressed=-1;
+static void schedule_click(int x,int y){
+    for(int i=0;i<3;i++)if(inside_rect(schedule_actions[i],x,y)){
+        schedule_pressed=i;schedule_pressed_owner=schedule_owner;
+        schedule_until=SDL_GetTicks()+165;presentation_pending=1;
+        if(getenv("MR_PANEL_TRACE"))fprintf(stderr,"[schedule] press=%d\n",i);
+        break;
+    }
+}
+static void schedule_switch(Panel *p){
+    // Use the live QuickDraw junction, including the break in the
+    // unselected branch. The guest owns both the route and test run.
+    SDL_Rect box=panel_box(p,25,156,94,69);
+    well(box,TEAL);
+    SDL_Rect src={35,170,75,54};
+    panel_hit(p,box,src.x,src.y,src.w,src.h);
+    int dots=0;
+    for(int y=src.y;y<src.y+src.h;y++){
+        for(int x=src.x;x<src.x+src.w;){
+            if(panel_sample(p,x,y)!=0xffffffff){x++;continue;}
+            int a=x++;
+            while(x<src.x+src.w&&panel_sample(p,x,y)==0xffffffff)x++;
+            dots+=x-a;
+            SDL_Rect span=project_art((SDL_Rect){0,0,src.w,src.h},inset(box,4),
+                (Rect){y-src.y,a-src.x,y-src.y+1,x-src.x});
+            fill_menu_rect(span,GOLD);
+        }
+    }
+    if(getenv("MR_PANEL_TRACE")){
+        static int last=-1;
+        if(last!=dots){
+            last=dots;fprintf(stderr,"[schedule] route=%d origin=%d,%d\n",dots,p->src.x,p->src.y);
+        }
+    }
+}
 static void panel_schedule(Panel *p){
     panel_registry(p,6,25,7,40,25);
+    int switches=at_label(p,0,159,140)==NULL&&at_label(p,0,234,140)!=NULL;
+    schedule_owner=p->owner;
+    if(switches)schedule_switch(p);
     for(int j=0;j<10;j++){
         int y=119+15*j+(j>=2?10:0);
-        panel_button(p,panel_box(p,6,y-3,132,15),at_label(p,0,y,140),0);
+        MRInfoLabel *l=at_label(p,0,y,140);
+        SDL_Rect box=panel_box(p,6,y-3,132,15);
+        if(switches&&j>=7&&l){
+            if(l->argb==0xff000000||l->argb==0xffffffff)
+                schedule_actions[j-7]=(SDL_Rect){p->src.x+l->box.left,p->src.y+l->box.top,
+                    l->box.right-l->box.left,l->box.bottom-l->box.top};
+            if(schedule_pressed_owner==p->owner&&schedule_pressed==j-7&&
+               (int32_t)(schedule_until-SDL_GetTicks())>0){
+                well(box,PRIMARY);print_label(inset(box,box.h/9),l,MR_TEXT_CENTER,INK);
+                panel_hit(p,box,(l->box.left+l->box.right)/2,(l->box.top+l->box.bottom)/2,1,1);
+                presentation_pending=1;
+                continue;
+            }
+        }
+        panel_button(p,box,l,0);
     }
     panel_table(p,143,25,272,16);
     sat_caption(panel_box(p,147,26,64,13),sat_string("Train"),0,INK);

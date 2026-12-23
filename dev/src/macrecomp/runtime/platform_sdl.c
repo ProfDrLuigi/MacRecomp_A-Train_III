@@ -2089,7 +2089,7 @@ void plat_present(void){
         SDL_SetTextureScaleMode(tex,SDL_ScaleModeNearest);
         MRWindowOverlay windows[64];int n=mr_window_overlays(windows,64);
         SDL_Rect ss,sd,toolbar_source,toolbar_dest;
-        hit_count=0;market_owner=0;
+        hit_count=0;market_owner=0;memset(schedule_actions,0,sizeof schedule_actions);
         // Submit all writes before any UI draws to avoid breaking a
         // Metal render pass for each individual overlay.
         if(toolbar_rect(&toolbar_source,&toolbar_dest)&&!modern_toolbar())upload_region(tex,composed,toolbar_source);
@@ -2838,6 +2838,7 @@ void plat_pump(void){
             guest_mouse(&x,&y);
             if(!game_presentation&&getenv("MR_INTRO_TRACE")&&e.type==SDL_MOUSEBUTTONDOWN)
                 fprintf(stderr,"[intro-input] window=%d,%d guest=%d,%d\n",e.button.x,e.button.y,x,y);
+            if(e.type==SDL_MOUSEBUTTONDOWN)schedule_click(x,y);
             evpush(e.type==SDL_MOUSEBUTTONDOWN?1:2,0,x,y);
         }
         else if(e.type==SDL_KEYDOWN){
@@ -2976,6 +2977,7 @@ static void inject_click_raw(int x,int y){
      * the button already up; MRHOLD tunes it. */
     {   const char *e = getenv("MRHOLD"); syn_down = e ? atoi(e) : 30;
         if(syn_down < 1) syn_down = 1; }
+    schedule_click(x,y);
     evpush(1/*mouseDown*/, 0, x, y);
     fprintf(stderr, "[click] %d,%d\n", x, y);
 }

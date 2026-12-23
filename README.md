@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.4 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.4/A-Train-III-macOS-universal-1.0.4.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.5 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.5/A-Train-III-macOS-universal-1.0.5.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -43,6 +43,23 @@ Look for **`a-train.zip`** (approximately 48.34 MB) under **Download A-Train for
 
 ## What's new in A-Train III for macOS
 
+### New in 1.0.5
+
+**Amusement parks** · Watch the coaster cars climb and dive, the Ferris wheel turn and the carousel swing out. Flags flutter over the rides and water splashes in the fountain. Both park layouts now form one continuous site.
+
+[![Two amusement parks with roller coasters, Ferris wheels and carousels](screenshots/amusement-parks.png)](screenshots/amusement-parks.png)
+
+**Ski resorts** · Gondolas carry skiers uphill as other cabins descend. Skiers carve turns, leaving tracks and a spray of powder. The runs stay snowy all year and the lift stations light up at night. Both hillside layouts and the animated parks are part of the modern graphics mode.
+
+[![Gondolas and skiers on two slopes facing different directions](screenshots/ski-resorts.png)](screenshots/ski-resorts.png)
+
+**Train operations and map fixes**
+
+- In the modern **Schedule Trains** window, the switch diagram shows the selected route again. **Change Switch**, **Test Run** and **End Test** flash yellow when pressed.
+- With smooth train movement enabled, the train comes to a full stop before the freight cars and storage yard change together.
+- The ski resort construction advisor now uses the selected game language in all nine languages.
+- Scrolling and zooming in modern graphics no longer leave strips of the original graphics or white gaps on hilltops.
+
 ### Modern graphics and living scenery
 
 | Morning on the waterfront | The same district after dark |
@@ -56,6 +73,7 @@ The complete modern graphics set was AI-generated for this project. The rebuilt 
 - Detailed train carriages, factories, houses, offices, leisure buildings, station platforms, continuous rails and curves, bridge crossings and end-of-track buffers.
 - Seamless agricultural fields and pastures, smoother coastlines, rivers and terrain edges, and clearly marked factory and material storage yards. Removing track restores the appropriate ground.
 - Improved depth sorting and placement around tracks, trains and buildings, plus aligned train direction arrows and matching station orientation previews.
+
 ### Animated wildlife, airports and random flyovers
 
 The modern landscape includes a variety of animated animals and randomly timed events in the sky.
@@ -79,7 +97,7 @@ The modern landscape includes a variety of animated animals and randomly timed e
 - Illuminated windows cast soft pools of warm light onto the surrounding ground.
 - Moving trains have directional headlights with dynamic light cones that follow their direction and illuminate the ground and nearby building façades. Passenger windows, red rear lights and illuminated platforms add to the night scene.
 - Train movement is interpolated for smooth curves, carriage positions and braking near stops.
-- Freight stock and cargo visuals follow loading and departure at stations. Materials remain visible in their storage areas until the train reaches the pickup point.
+- Watch the storage yard as a freight train brakes. The crates stay in place until the last car stops.
 
 ### Map navigation and train-following camera
 

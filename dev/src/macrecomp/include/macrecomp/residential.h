@@ -20,6 +20,13 @@ void mr_storage_save(const char *path);
 void mr_storage_update(const uint8_t *map);
 void mr_set_curve_pixels(const unsigned char *,unsigned);
 uint32_t mr_train_art(unsigned slot,double x,double y);
+enum { MR_SKI_FIRST=394, MR_SKI_END=402 };
+// The two 2x2 ski layouts replace slope IDs 12 and 13. The terrain
+// sprites for all four compass directions occupy atlas slots 9..12.
+static inline int mr_ski_slope(unsigned n,int turn){
+    if(n<MR_SKI_FIRST||n>=MR_SKI_END)return 0;
+    return 9+(((n-MR_SKI_FIRST)/4+4-turn)&3);
+}
 static inline int mr_station_tile(unsigned n){
     return (n>=252&&n<264)||(n>=268&&n<272);
 }
