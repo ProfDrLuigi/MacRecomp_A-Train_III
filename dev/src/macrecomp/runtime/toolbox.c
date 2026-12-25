@@ -668,10 +668,15 @@ void mr_color_frame(uint32_t *frame){
         const uint8_t *rgb=M.mem+color_table+8+i*8;
         palette[i]=0xff000000u|((uint32_t)rgb[2]<<16)|((uint32_t)rgb[4]<<8)|rgb[6];
     }
+    // Expand a pair of indexed pixels with one lookup. Rebuild the table
+    // from the live palette so day/night changes take effect immediately.
+    uint64_t pairs[256];
+    for (unsigned i=0;i<256;i++)
+        pairs[i]=(uint64_t)palette[i>>4] | ((uint64_t)palette[i&15]<<32);
     for(int y=0;y<QD_H;y++){
         const uint8_t *src=M.mem+color_pixels+(size_t)y*color_row_bytes;
         uint32_t *dst=frame+(size_t)y*QD_W;
-        for(int x=0;x<QD_W;x+=2){unsigned v=src[x/2];dst[x]=palette[v>>4];dst[x+1]=palette[v&15];}
+        for(int x=0;x<QD_W;x+=2) memcpy(dst+x,&pairs[src[x/2]],sizeof pairs[0]);
     }
 }
 /* BitMap, PixMap, and a color port's BitMap-compatible prefix. */
@@ -746,13 +751,66 @@ void mr_set_indexed_map_source(uint32_t source,uint32_t redraw){
 }
 static uint8_t map_pixels[QD_MAX_W*QD_MAX_H],map_valid[QD_MAX_W*QD_MAX_H];
 static void reset_map_backing(void){memset(map_valid,0,sizeof map_valid);mr_houses_reset();if(mr_train_motion_enabled||mr_houses_enabled)mr_train_motion_reset();}
+// The map and its backing bitmap use the same packed 4-bit palette.
+// Validate the whole rectangle once before using contiguous rows.
+static uint8_t *map_row_start(const PixelBuffer *b,Rect r){
+    uint32_t first,last;
+    unsigned shift;
+    if(!pixel_address(b,r.left,r.top,&first,&shift)||
+       !pixel_address(b,r.right-1,r.bottom-1,&last,&shift))return NULL;
+    return M.mem+first;
+}
+
+static int copy_map_rows(const PixelBuffer *s,const PixelBuffer *d,Rect sr,Rect dr,
+                         Rect mask,Rect map,int map_target){
+    if(g_watch_addr!=MR_WATCH_OFF||mask.left>dr.left||mask.top>dr.top||
+       mask.right<dr.right||mask.bottom<dr.bottom)return 0;
+    int offset=(sr.left-s->bounds.left)&1;
+    if(offset!=((dr.left-d->bounds.left)&1))return 0;
+    uint8_t *src=map_row_start(s,sr),*dst=map_row_start(d,dr);
+    if(!src||!dst)return 0;
+    int width=dr.right-dr.left,height=dr.bottom-dr.top;
+    if(s->row!=d->row&&src<dst+(height-1)*d->row+(width+offset+1)/2&&
+       dst<src+(height-1)*s->row+(width+offset+1)/2)return 0;
+    int x=dr.left-d->bounds.left,y=dr.top-d->bounds.top;
+    if(map_target){
+        if(x<map.left||y<map.top||x+width>map.right||y+height>map.bottom||
+           x+width>QD_MAX_W||y+height>QD_MAX_H)return 0;
+        // A floating window must keep its pixels. The general copy clips
+        // the screen while still updating the backing under that window.
+        Rect screen={y,x,y+height,x+width},overlap;
+        for(int i=map_window_index()+1;i<g_nwins;i++)
+            if(g_wins[i]&&m68k_r8(g_wins[i]+110)&&rect_sect(&screen,&g_win_bounds[i],&overlap))return 0;
+    }else if(d->base==color_pixels||s->row!=d->row)return 0;
+    int pairs=(width-offset)/2;
+    for(int row=0;row<height;row++){
+        int j=dst>src?height-1-row:row;
+        uint8_t *from=src+j*s->row,*to=dst+j*d->row;
+        uint8_t first=from[0],last=from[(width+offset-1)/2];
+        memmove(to+offset,from+offset,pairs);
+        if(offset)to[0]=(to[0]&0xf0)|(first&15);
+        if((width+offset)&1)to[pairs+offset]=(to[pairs+offset]&15)|(last&0xf0);
+        if(map_target){
+            size_t pos=(size_t)(y+j)*QD_MAX_W+x;
+            uint8_t *pixels=map_pixels+pos;
+            if(offset)pixels[0]=first&15;
+            for(int i=0;i<pairs;i++){
+                unsigned pair=to[i+offset];
+                pixels[2*i+offset]=pair>>4;
+                pixels[2*i+offset+1]=pair&15;
+            }
+            if((width+offset)&1)pixels[width-1]=last>>4;
+            memset(map_valid+pos,1,width);
+        }
+    }
+    return 1;
+}
+
 static void copy_pixel_buffers(uint32_t src,uint32_t dst,Rect sr,Rect dr,unsigned mode,uint32_t mask) {
     PixelBuffer s,d;
     if(!get_pixel_buffer(src,&s)||!get_pixel_buffer(dst,&d)) return;
     int sw=sr.right-sr.left,sh=sr.bottom-sr.top,dw=dr.right-dr.left,dh=dr.bottom-dr.top;
     if(sw<=0||sh<=0||dw<=0||dh<=0||(uint64_t)dw*dh>16777216) return;
-    uint8_t *copy=malloc((size_t)dw*dh);
-    if(!copy) return;
     unsigned limit=(1u<<d.depth)-1;
     int map_index=map_window_index();
     int map_target=map_index>=0&&g_cur_port==g_wins[map_index]&&d.base==color_pixels;
@@ -766,44 +824,52 @@ static void copy_pixel_buffers(uint32_t src,uint32_t dst,Rect sr,Rect dr,unsigne
     int preserve_map_indices=map_target&&indexed_map_source&&s.depth==4&&d.depth==4&&
         (src==indexed_map_source||
          (get_pixel_buffer(indexed_map_source,&original_map)&&s.base==original_map.base));
-    uint8_t mapping[256],mapped[256]={0};
-    for(int y=0;y<dh;y++) for(int x=0;x<dw;x++) {
-        int sx=sr.left+(int)((int64_t)x*sw/dw),sy=sr.top+(int)((int64_t)y*sh/dh);
-        unsigned index=read_index(&s,sx,sy);
-        if(!mapped[index]){mapping[index]=(uint8_t)(preserve_map_indices?index:remap_index(&s,&d,index));mapped[index]=1;}
-        copy[(size_t)y*dw+x]=mapping[index];
-    }
     Rect mask_bounds=mask?rgn_get(mask):dr;
     unsigned operation=mode&0x3f;
-    if(map_target&&s.depth==4&&d.depth==4&&mr_game_hour()>=22&&getenv("MR_NIGHT_PALETTE_TRACE")){
-        static int logged;
-        if(!logged++){
-            fprintf(stderr,"[night-palette] src=%06x source table=%06x dest table=%06x preserve=%d\n",src,s.table,d.table,preserve_map_indices);
-            for(unsigned i=0;i<16;i++)fprintf(stderr,"[night-palette] index %u source=%06x screen=%06x mapped=%u\n",
-                  i,index_rgb(&s,i),index_rgb(&d,i),preserve_map_indices?i:remap_index(&s,&d,i));
+    int copied=operation==0&&sw==dw&&sh==dh&&s.depth==4&&d.depth==4&&
+        (preserve_map_indices||(s.base==d.base&&s.table==d.table))&&
+        copy_map_rows(&s,&d,sr,dr,mask_bounds,map,map_target);
+    if(!copied){
+        uint8_t *copy=malloc((size_t)dw*dh);
+        if(!copy)return;
+        uint8_t mapping[256],mapped[256]={0};
+        for(int y=0;y<dh;y++) for(int x=0;x<dw;x++) {
+            int sx=sr.left+(int)((int64_t)x*sw/dw),sy=sr.top+(int)((int64_t)y*sh/dh);
+            unsigned index=read_index(&s,sx,sy);
+            if(!mapped[index]){mapping[index]=(uint8_t)(preserve_map_indices?index:remap_index(&s,&d,index));mapped[index]=1;}
+            copy[(size_t)y*dw+x]=mapping[index];
         }
-    }
-    for(int y=0;y<dh;y++) for(int x=0;x<dw;x++) {
-        int dx=dr.left+x,dy=dr.top+y;
-        if(!pt_in_rect(dx,dy,&mask_bounds))continue;
-        int gx=dx-d.bounds.left,gy=dy-d.bounds.top;
-        int visible=mr_pixel_visible(d.base,gx,gy);
-        int backing=map_target&&pt_in_rect(gx,gy,&map)&&gx>=0&&gy>=0&&gx<QD_MAX_W&&gy<QD_MAX_H;
-        if(!visible&&!backing)continue;
-        size_t bi=backing?(size_t)gy*QD_MAX_W+gx:0;
-        unsigned value=copy[(size_t)y*dw+x];
-        if(operation==36&&value==0) continue; /* transparent background */
-        if(operation<=7) {
-            unsigned original=backing&&map_valid[bi]?map_pixels[bi]:read_index(&d,dx,dy);
-            if(operation&4) value^=limit;
-            switch(operation&3) {
-                case 1:value|=original;break;
-                case 2:value^=original;break;
-                case 3:value=original&~value;break;
+        if(map_target&&s.depth==4&&d.depth==4&&mr_game_hour()>=22&&getenv("MR_NIGHT_PALETTE_TRACE")){
+            static int logged;
+            if(!logged++){
+                fprintf(stderr,"[night-palette] src=%06x source table=%06x dest table=%06x preserve=%d\n",src,s.table,d.table,preserve_map_indices);
+                for(unsigned i=0;i<16;i++)fprintf(stderr,"[night-palette] index %u source=%06x screen=%06x mapped=%u\n",
+                      i,index_rgb(&s,i),index_rgb(&d,i),preserve_map_indices?i:remap_index(&s,&d,i));
             }
         }
-        if(backing){map_pixels[bi]=value&limit;map_valid[bi]=1;}
-        if(visible)write_index(&d,dx,dy,value&limit);
+        for(int y=0;y<dh;y++) for(int x=0;x<dw;x++) {
+            int dx=dr.left+x,dy=dr.top+y;
+            if(!pt_in_rect(dx,dy,&mask_bounds))continue;
+            int gx=dx-d.bounds.left,gy=dy-d.bounds.top;
+            int visible=mr_pixel_visible(d.base,gx,gy);
+            int backing=map_target&&pt_in_rect(gx,gy,&map)&&gx>=0&&gy>=0&&gx<QD_MAX_W&&gy<QD_MAX_H;
+            if(!visible&&!backing)continue;
+            size_t bi=backing?(size_t)gy*QD_MAX_W+gx:0;
+            unsigned value=copy[(size_t)y*dw+x];
+            if(operation==36&&value==0) continue; /* transparent background */
+            if(operation<=7) {
+                unsigned original=backing&&map_valid[bi]?map_pixels[bi]:read_index(&d,dx,dy);
+                if(operation&4) value^=limit;
+                switch(operation&3) {
+                    case 1:value|=original;break;
+                    case 2:value^=original;break;
+                    case 3:value=original&~value;break;
+                }
+            }
+            if(backing){map_pixels[bi]=value&limit;map_valid[bi]=1;}
+            if(visible)write_index(&d,dx,dy,value&limit);
+        }
+        free(copy);
     }
     /* Scrolling at the edge of the large map shifts the original indexed
      * buffer in place. The update immediately following this copy needs
@@ -827,7 +893,6 @@ static void copy_pixel_buffers(uint32_t src,uint32_t dst,Rect sr,Rect dr,unsigne
         if(rect_sect(&clip,&map,&bounded))
             mr_train_motion_copy(s.base,sr,global,bounded,map_pixels,map_valid,operation==0&&sw==dw&&sh==dh);
     }
-    free(copy);
 }
 
 /* Native guest-layout palette and color-port records. */
@@ -1272,8 +1337,9 @@ static const char *app_name(void){
 }
 
 static void poll_system_tasks(void);
+static void poll_guest_loop(void);
 void toolbox_init(void){ qd_init(); heap_init(); lowmem_init(); g_inited=1;
-    m68k_poll_hook=poll_system_tasks;
+    m68k_poll_hook=poll_guest_loop;
     { const char *e = getenv("MRWATCHADDR");
       g_watch_addr = e ? (uint32_t)strtoul(e,0,16) : MR_WATCH_OFF; } }
 
@@ -1499,6 +1565,12 @@ static void poll_timer(void) {
     timer_busy=0;
 }
 static void poll_system_tasks(void) { vbl_poll(); poll_timer(); }
+static void poll_guest_loop(void) {
+    poll_system_tasks();
+#ifdef MACRECOMP_SDL
+    if (!timer_busy && !vbl_busy && !g_front_dlg) plat_simulation_yield();
+#endif
+}
 
 /* Pascal ModalFilterProcPtr: Boolean result, dialog, event, and itemHit.
  * Call the original statically lifted filter, including for null events. */
@@ -2969,13 +3041,27 @@ MRMenuPalette mr_menu_palette(void){
         .bar=0xffedededu,.panel=0xfff3f3f3u,.text=0xff202020u,.disabled=0xff888888u,
         .selected=0xff315f9au,.selected_text=0xffffffffu,.border=0xff606060u,.separator=0xffa0a0a0u};
 }
-void mr_compose_desktop(uint32_t *frame) {
+void mr_compose_desktop(uint32_t *frame,int game_view) {
     if(!frame)return;
     sync_window_order();
-    uint32_t backdrop=mr_game_window_visible()?0xff33383du:0xff000000u;
+    int map=map_window_index();
+    // In the live game only the original window rectangles are sampled.
+    // The host draws the exposed desktop and menus in separate layers.
+    if(game_view&&map>=0){
+        overlay_scrollbars(frame);
+        overlay_titlebars(frame);
+        return;
+    }
+    uint32_t backdrop=map>=0?0xff33383du:0xff000000u;
     /* Preserve all original drawing inside windows. Neutralize the desktop
-     * only where the white backing screen is exposed. */
+     * only where the white backing screen is exposed. Skip the entire map
+     * span, including white pixels, since it is always inside a window. */
+    Rect bounds=map>=0?g_win_bounds[map]:(Rect){0};
     for(int y=0;y<QD_H;y++)for(int x=0;x<QD_W;x++){
+        if (x==bounds.left && y>=bounds.top && y<bounds.bottom && bounds.right>x) {
+            x=bounds.right-1;
+            continue;
+        }
         if(frame[y*QD_W+x]!=0xffffffffu)continue;
         int inside=0;
         for(int i=0;i<g_nwins;i++)if(g_wins[i]&&m68k_r8(g_wins[i]+110)&&

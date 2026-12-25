@@ -1,7 +1,7 @@
 // Shared projected geometry for the runtime and atlas compiler.
 struct P {double x,y; P operator+(P b)const{return{x+b.x,y+b.y};}P operator-(P b)const{return{x-b.x,y-b.y};}P operator*(double k)const{return{x*k,y*k};}};
 using Col=unsigned;
-static CGContextRef ctx;
+static thread_local CGContextRef ctx;
 void fill(Col c,double a=1){CGContextSetRGBFillColor(ctx,(c>>16)/255.,(c>>8&255)/255.,(c&255)/255.,a);}
 void poly(initializer_list<P> v,Col c,double a=1){
  fill(c,a);auto p=v.begin();CGContextBeginPath(ctx);CGContextMoveToPoint(ctx,p->x,p->y);

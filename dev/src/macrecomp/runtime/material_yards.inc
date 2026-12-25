@@ -8,6 +8,7 @@ static const char lawn_attr[]="local.atrain.arm64.cleared-rails.v1";
 enum { LAND_CELLS=64*112 };
 static uint8_t last_land[2*LAND_CELLS],rail_lawn[LAND_CELLS/8],storage[LAND_CELLS];
 void mr_storage_open(const char *path){
+    invalidate_terrain();
     memset(last_land,0,sizeof last_land);
     memset(storage,0,sizeof storage);
 #ifdef __APPLE__
@@ -26,8 +27,25 @@ void mr_storage_save(const char *path){
     }
 #endif
 }
+static int yard_tile(unsigned raw){
+    return raw==2||raw==255||(raw>=280&&raw<=287);
+}
+static int ground_or_trees(unsigned raw){
+    return raw<=1||(raw>=192&&raw<202);
+}
 void mr_storage_update(const uint8_t *map){
     if(!map||!memcmp(last_land,map,sizeof last_land))return;
+    // Residential growth repaints a single lot. A load transfer keeps
+    // the same yard floor. Neither changes the station or rail geometry.
+    for(int cell=0;cell<LAND_CELLS;cell++){
+        unsigned old=mr_track_raw(last_land,cell),raw=mr_track_raw(map,cell);
+        if(old==raw)continue;
+        if(ground_or_trees(old)&&ground_or_trees(raw))continue;
+        if(!old&&raw>=160&&raw<176)continue;
+        if(yard_tile(old)&&yard_tile(raw))continue;
+        invalidate_terrain();
+        break;
+    }
     memset(storage,0,sizeof storage);
     for(int cell=0;cell<LAND_CELLS;cell++){
         unsigned raw=mr_track_raw(map,cell),bit=1u<<(cell&7);

@@ -18,7 +18,8 @@ int mr_visible_lot(int x,int y);
 void mr_storage_open(const char *path);
 void mr_storage_save(const char *path);
 void mr_storage_update(const uint8_t *map);
-void mr_set_curve_pixels(const unsigned char *,unsigned);
+void mr_color_curve(const unsigned char *,unsigned,uint32_t *,int stride);
+uint32_t *mr_set_curve_pixels(const unsigned char *,unsigned);
 uint32_t mr_train_art(unsigned slot,double x,double y);
 enum { MR_SKI_FIRST=394, MR_SKI_END=402 };
 // The two 2x2 ski layouts replace slope IDs 12 and 13. The terrain
@@ -38,15 +39,18 @@ void mr_preview_scene(struct SDL_Renderer *renderer,unsigned id,const struct SDL
 void mr_preview_sprite(struct SDL_Renderer *renderer,unsigned slot,const struct SDL_Rect *target);
 void mr_houses_configure(uint32_t source_table);
 void mr_houses_enable(int on);
+void mr_houses_preload(struct SDL_Renderer *renderer);
 void mr_houses_reset(void);
 uint32_t mr_house_source(uint32_t source, unsigned *slot, unsigned cell);
 int mr_ground_at(unsigned pos);
 void mr_houses_copy(Rect part,int ox,int oy,int direct);
+void mr_houses_scroll(int dx,int dy);
 void mr_houses_palette(const uint32_t colors[16]);
 int mr_arrow_input(double map_x,double map_y,int *x,int *y);
 void mr_buffer_foreground(struct SDL_Renderer *,const struct SDL_Rect *,int,int);
 void mr_tower_roof(int left,int top);
 void mr_airport_bay(int left,int top,int cell);
 void mr_runway_flight(int behind);
-int mr_houses_render(struct SDL_Renderer *renderer,const struct SDL_Rect *view,const uint32_t *frame,int interpolating);
+int mr_draw_map_base(void);
+int mr_houses_render(struct SDL_Renderer *renderer,const struct SDL_Rect *view,const uint32_t *frame,int interpolating,int following);
 #endif

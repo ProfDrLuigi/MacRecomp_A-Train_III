@@ -132,7 +132,61 @@ static void draw_bottom_toolbar(SDL_Rect body){
             draw_dozer(site_button(body,0));
             draw_properties_button(site_button(body,1));
         }
-        dock_status(body,modern);
     }
     dock_reports(body,modern);
+}
+
+// Most of the dock consists of bevels, icons and fixed text. Keep its
+// buttons at the drawable resolution and draw the clock and balance live.
+typedef struct {
+    int w,h,pixel_w,pixel_h,language,zoom,speed,turn,dozer,properties;
+    unsigned selected,disabled;
+} DockState;
+static SDL_Texture *dock_image;
+static DockState last_dock;
+
+static void reset_dock(void){
+    if(dock_image)SDL_DestroyTexture(dock_image);
+    dock_image=NULL;
+}
+
+static int draw_cached_dock(SDL_Rect body){
+    if(mr_editor_mode||!modern_toolbar()||!SDL_RenderTargetSupported(ren))return 0;
+    int ow,oh,lw,lh;
+    if(SDL_GetRendererOutputSize(ren,&ow,&oh))return 0;
+    SDL_RenderGetLogicalSize(ren,&lw,&lh);
+    if(lw<=0||lh<=0||ow%lw||oh%lh)return 0;
+    int pw=body.w*(ow/lw),ph=body.h*(oh/lh);
+    DockState state={body.w,body.h,pw,ph,current_language,zoom_level,simulation_speed,
+                     mr_map_turn,dozer_active,show_properties,0,0};
+    for(int i=0;i<23;i++){
+        Rect r;
+        if(mr_toolbar_cell(i<16?i/2:i-8,i<16?i%2:0,&r)&&original_orange(r))
+            state.selected|=1u<<i;
+    }
+    MRToolbarLabel labels[32];
+    int count=mr_toolbar_labels(labels,32);
+    for(int i=0;i<count;i++)if((labels[i].argb&0xffffffu)>0x404040u)
+        state.disabled|=1u<<i;
+    if(!dock_image||memcmp(&state,&last_dock,sizeof state)){
+        if(dock_image&&(last_dock.pixel_w!=pw||last_dock.pixel_h!=ph))reset_dock();
+        if(!dock_image) dock_image=SDL_CreateTexture(ren,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_TARGET,pw,ph);
+        if(!dock_image||SDL_SetRenderTarget(ren,dock_image)!=0){
+            reset_dock();
+            return 0;
+        }
+        SDL_RenderSetLogicalSize(ren,body.w,body.h);
+        SDL_Rect local={0,0,body.w,body.h};
+        draw_bottom_toolbar(local);
+        draw_toolbar_control(zoom_region(local),1);
+        draw_turn_button(local);
+        draw_toolbar_control(speed_region(local),0);
+        draw_gear_button(local);
+        SDL_SetRenderTarget(ren,NULL);
+        SDL_RenderSetLogicalSize(ren,lw,lh);
+        last_dock=state;
+    }
+    if(SDL_RenderCopy(ren,dock_image,NULL,&body)!=0)return 0;
+    dock_status(body,1);
+    return 1;
 }

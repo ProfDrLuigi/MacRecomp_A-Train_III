@@ -1,15 +1,24 @@
 // Keep display options pending while the original dialog owns sound,
 // music playback and day/night. Apply both sets only on its OK item.
 enum { PR_FULL=1,PR_SMOOTH,PR_TRAINS,PR_LINES,PR_BOTTOM,PR_CURSOR,PR_SCROLL,PR_HIDE_MENU,PR_GRAPHIC,PR_MUSIC,
-       PR_RES,PR_LANG,PR_PANELS,PR_TOOLS };
+       PR_RES,PR_LANG,PR_PANELS,PR_TOOLS,PR_VSYNC,PR_FPS };
 static struct {
     uint32_t owner;
     int result,full,smooth,trains,lines,modern,music,width,height,lang,panels,tools,bottom,cursor,hide,scroll;
+    int vsync,fps,drag_fps;
+    SDL_Rect fps_track;
 } prefs;
 
 static void preference_target(const Panel *p,SDL_Rect b,int action){
     if(hit_count<sizeof panel_hits/sizeof *panel_hits)
         panel_hits[hit_count++]=(PanelHit){b,{0},p->owner,action};
+}
+static void preference_fps_at(int x){
+    SDL_Rect track=prefs.fps_track;
+    if(prefs.vsync||track.w<2)return;
+    int offset=SDL_clamp(x-track.x,0,track.w-1);
+    prefs.fps=MR_MIN_FPS+(int)lround((double)offset*(MR_MAX_FPS-MR_MIN_FPS)/(track.w-1));
+    presentation_pending=1;
 }
 static int preference_click(int x,int y){
     Rect modal;
@@ -19,6 +28,16 @@ static int preference_click(int x,int y){
         if(h.owner!=prefs.owner||!inside_rect(h.screen,x,y))continue;
         int step=h.action<0?-1:1;
         switch(abs(h.action)){
+        case PR_VSYNC:
+            prefs.vsync^=1;
+            prefs.drag_fps=0;
+            break;
+        case PR_FPS:
+            if(!prefs.vsync){
+                prefs.drag_fps=1;
+                preference_fps_at(x);
+            }
+            break;
         case PR_FULL:prefs.full^=1;break;
         case PR_SMOOTH:prefs.smooth^=1;break;
         case PR_TRAINS:prefs.trains^=1;break;
@@ -59,8 +78,10 @@ void plat_preference_hit(uint32_t owner,int item){
 void plat_finish_preferences(void){
     if(!prefs.owner)return;
     prefs.owner=0;
+    prefs.drag_fps=0;
     if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[preferences] %s\n",prefs.result==2?"apply":"discard");
     if(prefs.result!=2)return;
+    plat_set_frame_options(prefs.vsync,prefs.fps);
     if(current_language!=prefs.lang)plat_set_language(prefs.lang);
     if(panel_percent!=prefs.panels||toolbar_percent!=prefs.tools||toolbar_bottom!=prefs.bottom||
        rail_cursor!=prefs.cursor||auto_hide_menu!=prefs.hide||edge_scroll!=prefs.scroll)
@@ -104,6 +125,65 @@ static void preference_button(SDL_Rect b,int style,const char *label,int classic
     }else well(b,style);
     sat_caption(inset(b,b.h/7),label,MR_TEXT_CENTER,ink);
 }
+static void preference_checkbox(SDL_Rect box,int checked,int classic){
+    const uint32_t ink=classic?0xff000000:INK;
+    if(classic){
+        classic_frame(box,box.w>=24?2:1,0xffffffff);
+        if(checked){
+            int pad=box.w/5;
+            for(int k=pad;k<box.w-pad;k++){
+                int y0=box.y+k;
+                int stroke=box.w>=24?2:1;
+                fill_menu_rect((SDL_Rect){box.x+k,y0,stroke,stroke},ink);
+                fill_menu_rect((SDL_Rect){box.x+box.w-k-stroke,y0,stroke,stroke},ink);
+            }
+        }
+    }else well(box,checked?PRIMARY:PAPER);
+    if(!classic&&checked){
+        // A solid tick stays legible at all panel scales.
+        static const float points[][2]={{.17,.51},{.28,.40},{.43,.56},{.73,.24},
+                                          {.84,.35},{.43,.78}};
+        static const int ix[]={0,1,2,0,2,5,5,2,3,5,3,4};
+        SDL_Vertex mark[6];
+        for(int j=0;j<6;j++)mark[j]=(SDL_Vertex){{box.x+box.w*points[j][0],
+            box.y+box.h*points[j][1]},panel_color(INK),{0}};
+        SDL_RenderGeometry(ren,NULL,mark,6,ix,12);
+    }
+}
+
+static void preference_frame_row(const Panel *p,int top,int left,int right,int width,int classic){
+    int mid=top+PREF_FRAME_ROW/2;
+    uint32_t ink=classic?0xff000000:INK;
+    uint32_t muted=classic?0xff888888:0xff7c857d;
+    if(!classic){
+        panel_table(p,6,top+2,left,PREF_FRAME_ROW-4);
+        panel_table(p,right,top+2,width,PREF_FRAME_ROW-4);
+    }else{
+        fill_menu_rect(panel_box(p,6,top+1,PREF_W-12,1),0xff909090);
+        fill_menu_rect(panel_box(p,left+5,top+2,1,PREF_FRAME_ROW-4),0xff909090);
+    }
+    preference_checkbox(panel_box(p,14,mid-8,16,16),prefs.vsync,classic);
+    sat_caption(panel_box(p,36,mid-8,left-37,16),"VSync",MR_TEXT_LEFT,ink);
+    preference_target(p,panel_box(p,7,top+2,left-2,PREF_FRAME_ROW-4),PR_VSYNC);
+
+    char value[16];
+    snprintf(value,sizeof value,"%d FPS",prefs.fps);
+    uint32_t color=prefs.vsync?muted:ink;
+    sat_caption(panel_box(p,right+5,mid-8,58,16),value,MR_TEXT_CENTER,color);
+    SDL_Rect track=panel_box(p,right+72,mid-2,width-86,4);
+    prefs.fps_track=track;
+    if(track.w<2||track.h<1)return;
+    int offset=(int)lround((double)(prefs.fps-MR_MIN_FPS)*(track.w-1)/(MR_MAX_FPS-MR_MIN_FPS));
+    fill_menu_rect(track,prefs.vsync?0xffb7b9b2:classic?0xffaaaaaa:0xff8baba7);
+    if(!prefs.vsync)fill_menu_rect((SDL_Rect){track.x,track.y,offset+1,track.h},classic?ink:0xff006d6e);
+    SDL_Rect knob=panel_box(p,right+72,mid-8,12,16);
+    knob.x=track.x+offset-knob.w/2;
+    if(classic)classic_frame(knob,1,prefs.vsync?0xffcccccc:0xffffffff);
+    else well(knob,prefs.vsync?DISABLED:PRIMARY);
+    // Consume disabled clicks too. They must never reach the guest dialog.
+    preference_target(p,panel_box(p,right+63,top+2,width-68,PREF_FRAME_ROW-4),PR_FPS);
+}
+
 static int preferences_panel(Panel *source){
     int classic=!mr_houses_enabled||!modern_toolbar();
     uint32_t ink=classic?0xff000000:INK;
@@ -119,6 +199,9 @@ static int preferences_panel(Panel *source){
     if(prefs.owner!=p->owner){
         plat_refresh_resolution_modes();
         prefs.owner=p->owner;prefs.result=0;
+        prefs.vsync=vsync_enabled;
+        prefs.fps=frame_limit;
+        prefs.drag_fps=0;
         prefs.full=fullscreen_selected;prefs.smooth=smooth_zoom;prefs.trains=train_smoothing_selected;
         prefs.lines=mr_lot_boundaries;prefs.modern=modern_houses_selected;prefs.music=mr_music_modern();
         prefs.lang=current_language;prefs.panels=panel_percent;prefs.tools=toolbar_percent;prefs.bottom=toolbar_bottom;
@@ -160,7 +243,7 @@ static int preferences_panel(Panel *source){
     }else frame_panel(p->dst,title,ui_choice(labels[0]),0,1);
     panel_hit(p,p->dst,2,2,1,1);
     if(!classic)panel_hit(p,panel_close_box(title),hit[0].left+4,hit[0].top+4,1,1);
-    int top=PANEL_CONTENT_TOP,space=h-33-top,left=191,right=left+11;
+    int top=PANEL_CONTENT_TOP,space=h-33-top-PREF_FRAME_ROW,left=191,right=left+11;
     const char *options[]={"Full Screen","Smooth Zoom","Smooth Train Motion","Property lines"};
     if(classic)fill_menu_rect(panel_box(p,left+5,top,1,space),0xff909090);
     else panel_table(p,6,top,left,space);
@@ -169,28 +252,7 @@ static int preferences_panel(Panel *source){
         if(i&&!classic)panel_rule(p,12,y,left-12);
         int mid=(y+bottom)/2;
         SDL_Rect box=panel_box(p,14,mid-8,16,16);
-        if(classic){
-            classic_frame(box,box.w>=24?2:1,0xffffffff);
-            if(checked[i]){
-                int pad=box.w/5;
-                for(int k=pad;k<box.w-pad;k++){
-                    int y0=box.y+k;
-                    int stroke=box.w>=24?2:1;
-                    fill_menu_rect((SDL_Rect){box.x+k,y0,stroke,stroke},ink);
-                    fill_menu_rect((SDL_Rect){box.x+box.w-k-stroke,y0,stroke,stroke},ink);
-                }
-            }
-        }else well(box,checked[i]?PRIMARY:PAPER);
-        if(!classic&&checked[i]){
-            // A solid tick stays legible at all panel scales.
-            static const float points[][2]={{.17,.51},{.28,.40},{.43,.56},{.73,.24},
-                                              {.84,.35},{.43,.78}};
-            static const int ix[]={0,1,2,0,2,5,5,2,3,5,3,4};
-            SDL_Vertex mark[6];
-            for(int j=0;j<6;j++)mark[j]=(SDL_Vertex){{box.x+box.w*points[j][0],
-                box.y+box.h*points[j][1]},panel_color(INK),{0}};
-            SDL_RenderGeometry(ren,NULL,mark,6,ix,12);
-        }
+        preference_checkbox(box,checked[i],classic);
         int label=mr_editor_mode&&i==1?3:i+1;
         const char *name=i<rows?ui_choice(labels[label]):
                          i==rows+4?dock_names[current_language]:
@@ -238,6 +300,7 @@ static int preferences_panel(Panel *source){
             preference_target(p,b,(PR_RES+i)*(j?1:-1));
         }
     }
+    preference_frame_row(p,top+space,left,right,rw,classic);
     for(int i=0;i<2;i++){
         SDL_Rect button=panel_box(p,i?6:w-102,h-29,96,23);
         preference_button(button,i?PRIMARY:PAPER,sat_string(i?"OK":"Cancel"),classic);

@@ -1,6 +1,6 @@
 #pragma once
 // The CG scene covers the truck on the apron as well as the aircraft.
-enum { JET_PAINTS=7, HELICOPTERS=4 };
+enum { JET_PAINTS=7, RED_WHITE_JET=3, HELICOPTERS=4 };
 enum { RESCUE_DURATION=15, RESCUE_RADIUS=40, RESCUE_PIXELS=2*RESCUE_RADIUS*8 };
 #define BAY_DISTANCE (16.*M_SQRT2)
 #define RESCUE_STOP 23.

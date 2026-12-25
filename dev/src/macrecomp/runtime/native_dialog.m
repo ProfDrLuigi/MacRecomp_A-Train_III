@@ -5,6 +5,71 @@
 #include <string.h>
 #include <stdint.h>
 #include <SDL.h>
+#include <SDL_syswm.h>
+#include <stdatomic.h>
+#import <CoreVideo/CoreVideo.h>
+
+static CGDirectDisplayID plat_screen_id(SDL_Window *window) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_COCOA) return 0;
+    NSNumber *screen = info.info.cocoa.window.screen.deviceDescription[@"NSScreenNumber"];
+    return screen.unsignedIntValue;
+}
+
+// CoreVideo runs this callback on its own thread. Only publish a timestamp.
+// SDL rendering and all access to the game stay on the main thread.
+static CVDisplayLinkRef display_link;
+static CGDirectDisplayID display_id;
+static _Atomic uint64_t refresh_stamp;
+static _Atomic uint64_t refresh_interval;
+
+static CVReturn display_refresh(CVDisplayLinkRef link, const CVTimeStamp *now,
+                                const CVTimeStamp *output, CVOptionFlags in,
+                                CVOptionFlags *out, void *context) {
+    uint64_t stamp=SDL_GetPerformanceCounter();
+    uint64_t prior=atomic_load_explicit(&refresh_stamp,memory_order_relaxed);
+    if(prior && stamp>prior)
+        atomic_store_explicit(&refresh_interval,stamp-prior,memory_order_relaxed);
+    atomic_store_explicit(&refresh_stamp,stamp,memory_order_release);
+    return kCVReturnSuccess;
+}
+
+void plat_stop_display_link(void) {
+    if (display_link) {
+        CVDisplayLinkStop(display_link);
+        CVDisplayLinkRelease(display_link);
+        display_link = NULL;
+    }
+    display_id = 0;
+    atomic_store_explicit(&refresh_stamp, 0, memory_order_relaxed);
+    atomic_store_explicit(&refresh_interval, 0, memory_order_relaxed);
+}
+
+double plat_start_display_link(SDL_Window *win) {
+    CGDirectDisplayID id = plat_screen_id(win);
+    if (!id || id != display_id) {
+        plat_stop_display_link();
+        if (!id || CVDisplayLinkCreateWithCGDisplay(id, &display_link) != kCVReturnSuccess)
+            return 0;
+        if (CVDisplayLinkSetOutputCallback(display_link, display_refresh, NULL) != kCVReturnSuccess ||
+            CVDisplayLinkStart(display_link) != kCVReturnSuccess) {
+            plat_stop_display_link();
+            return 0;
+        }
+        display_id = id;
+    }
+    CVTime period = CVDisplayLinkGetNominalOutputVideoRefreshPeriod(display_link);
+    return period.timeValue > 0 && period.timeScale > 0 ? (double)period.timeScale / period.timeValue : 0;
+}
+
+uint64_t plat_refresh_stamp(void) {
+    return atomic_load_explicit(&refresh_stamp, memory_order_acquire);
+}
+
+uint64_t plat_refresh_interval(void) {
+    return atomic_load_explicit(&refresh_interval, memory_order_relaxed);
+}
 #include "macrecomp/native_text.h"
 #include "macrecomp/music.h"
 extern int plat_get_language(void);
@@ -12,6 +77,8 @@ extern int mr_lot_boundaries,mr_editor_mode;
 extern int plat_panel_percent(void),plat_toolbar_percent(void),plat_toolbar_bottom(void);
 extern int plat_auto_hide_menu(void),plat_rail_cursor(void),plat_edge_scroll(void);
 extern void plat_set_ui_sizes(int,int,int,int,int,int);
+extern int plat_get_vsync(void),plat_get_frame_limit(void);
+extern void plat_set_frame_options(int,int);
 extern void mr_install_manual(NSMenu *,NSMenuItem *);
 
 static NSString *ui_label(NSArray<NSString *> *labels){
@@ -22,8 +89,8 @@ static NSString *ui_label(NSArray<NSString *> *labels){
 #include "native_menu_text.inc"
 
 // Ask AppKit for the user's actual arrow, including its shadow and
-// hotspot. The SDL surface and the hotspot use the same point scale.
-SDL_Surface *plat_arrow_surface(int height,int *hot_x,int *hot_y){
+// hotspot. Measure the actual outline separately from the transparent canvas.
+SDL_Surface *plat_arrow_surface(int height,int *hot_x,int *hot_y,int *visible){
     @autoreleasepool {
         NSCursor *cursor=[NSCursor arrowCursor];
         NSImage *image=cursor.image;
@@ -44,14 +111,18 @@ SDL_Surface *plat_arrow_surface(int height,int *hot_x,int *hot_y){
         [image drawInRect:NSMakeRect(0,0,w,h) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
         [NSGraphicsContext restoreGraphicsState];
         CGContextRelease(context);
+        int first=h,last=-1;
         // Core Graphics premultiplies alpha, SDL expects straight colors.
         for(int y=0;y<h;y++){
             uint8_t *p=(uint8_t *)surface->pixels+y*surface->pitch;
             for(int x=0;x<w;x++,p+=4){
+                if(p[3]>=128){first=MIN(first,y);last=MAX(last,y);}
                 if(p[3]&&p[3]!=255)
                     for(int i=0;i<3;i++)p[i]=MIN(255,(p[i]*255+p[3]/2)/p[3]);
             }
         }
+        if(last<first){SDL_FreeSurface(surface);return NULL;}
+        *visible=last-first+1;
         *hot_x=SDL_clamp((int)lround(cursor.hotSpot.x*w/size.width),0,w-1);
         *hot_y=SDL_clamp((int)lround(cursor.hotSpot.y*h/size.height),0,h-1);
         return surface;
@@ -144,6 +215,8 @@ int plat_load_display_settings(int *width,int *height,int *zoom,int *smooth,int 
                           !settings[@"AutoHideMenu"]||[settings[@"AutoHideMenu"] boolValue],
                           !settings[@"RailCursor"]||[settings[@"RailCursor"] boolValue],
                           [settings[@"EdgeScroll"] boolValue]);
+        int limit=settings[@"FrameLimit"]?[settings[@"FrameLimit"] intValue]:plat_get_frame_limit();
+        plat_set_frame_options(!settings[@"VSync"]||[settings[@"VSync"] boolValue],limit);
         if(settings[@"ModernHouses"])*modern_houses=[settings[@"ModernHouses"] boolValue];
         if(!mr_editor_mode&&settings[@"ModernMusic"])mr_music_choose([settings[@"ModernMusic"] boolValue]);
         mr_lot_boundaries=[settings[@"LotBoundaries"] boolValue];
@@ -158,7 +231,7 @@ void plat_save_display_settings(int width,int height,int zoom,int smooth,int ful
         if(![[NSFileManager defaultManager] createDirectoryAtURL:[url URLByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:&error]){
             fprintf(stderr,"Display settings: %s\n",error.localizedDescription.UTF8String);return;
         }
-        NSDictionary *settings=@{@"Width":@(width),@"Height":@(height),@"Zoom":@(zoom),@"SmoothZoom":@(smooth!=0),@"Fullscreen":@(fullscreen!=0),@"Language":@(german),@"German":@(german==1),@"PanelScale":@(plat_panel_percent()),@"ToolbarScale":@(plat_toolbar_percent()),@"ToolbarBottom":@(plat_toolbar_bottom()!=0),@"AutoHideMenu":@(plat_auto_hide_menu()!=0),@"RailCursor":@(plat_rail_cursor()!=0),@"EdgeScroll":@(plat_edge_scroll()!=0),@"ToolbarX":@(toolbar_x),@"ToolbarY":@(toolbar_y),@"GameSpeed":@(speed),@"SmoothTrains":@(train_smoothing!=0),@"ModernHouses":@(modern_houses!=0),@"ModernMusic":@(mr_music_modern()!=0),@"LotBoundaries":@(mr_lot_boundaries!=0)};
+        NSDictionary *settings=@{@"Width":@(width),@"Height":@(height),@"Zoom":@(zoom),@"SmoothZoom":@(smooth!=0),@"Fullscreen":@(fullscreen!=0),@"Language":@(german),@"German":@(german==1),@"PanelScale":@(plat_panel_percent()),@"ToolbarScale":@(plat_toolbar_percent()),@"ToolbarBottom":@(plat_toolbar_bottom()!=0),@"AutoHideMenu":@(plat_auto_hide_menu()!=0),@"RailCursor":@(plat_rail_cursor()!=0),@"EdgeScroll":@(plat_edge_scroll()!=0),@"VSync":@(plat_get_vsync()),@"FrameLimit":@(plat_get_frame_limit()),@"ToolbarX":@(toolbar_x),@"ToolbarY":@(toolbar_y),@"GameSpeed":@(speed),@"SmoothTrains":@(train_smoothing!=0),@"ModernHouses":@(modern_houses!=0),@"ModernMusic":@(mr_music_modern()!=0),@"LotBoundaries":@(mr_lot_boundaries!=0)};
         NSData *data=[NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
         if(!data||![data writeToURL:url options:NSDataWritingAtomic error:&error]){
             fprintf(stderr,"Display settings: %s\n",error.localizedDescription.UTF8String);return;

@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#include "MediaIndex.h"
 extern BOOL disks_ready(NSString **error);
 extern BOOL import_disks(NSURL *url,NSString **error);
 
@@ -21,6 +22,7 @@ extern BOOL import_disks(NSURL *url,NSString **error);
 @interface ATLauncher : NSObject<NSWindowDelegate>
 @property NSWindow *window;
 @property NSTextField *status;
+@property NSView *missingFiles, *importedFiles;
 @property NSButton *play,*editor,*choose;
 @property BOOL de;
 @end
@@ -44,8 +46,15 @@ extern BOOL import_disks(NSURL *url,NSString **error);
     NSString *error=nil;
     BOOL ready=disks_ready(&error);
     self.play.enabled=self.editor.enabled=ready;
+    self.missingFiles.hidden=ready;
+    self.importedFiles.hidden=!ready;
+    NSSize size=NSMakeSize(640,ready?390:508);
+    if(!NSEqualSizes(self.window.contentView.frame.size,size)){
+        [self.window setContentSize:size];
+        [self.window center];
+    }
     self.status.stringValue=ready?[self text:@"✓   All three disks verified" de:@"✓   Alle drei Disketten geprüft"]:
-        [self text:@"Waiting for the three Macintosh disks" de:@"Die drei Macintosh-Disketten fehlen"];
+        [self text:@"All three Macintosh disks are required" de:@"Alle drei Macintosh-Disketten werden benötigt"];
     self.status.textColor=ready?NSColor.systemGreenColor:NSColor.secondaryLabelColor;
     self.choose.keyEquivalent=ready?@"":@"\r";
     self.play.keyEquivalent=ready?@"\r":@"";
@@ -70,10 +79,44 @@ extern BOOL import_disks(NSURL *url,NSString **error);
 - (void)start:(NSButton *)sender {
     [NSApp stopModalWithCode:sender==self.editor?2:1];
 }
-- (void)help:(id)sender {
-    NSString *url = [sender tag] == 1 ? @"https://macintoshgarden.org/games/a-train"
-                                      : @"https://www.macintoshrepository.org/4768-a-train";
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
+- (void)setupFiles:(NSView *)body {
+    self.missingFiles=[[NSView alloc] initWithFrame:NSMakeRect(0,116,640,256)];
+    self.missingFiles.hidden=YES;
+    [body addSubview:self.missingFiles];
+    NSString *title=[self text:@"Required game files" de:@"Benötigte Spieldateien"];
+    [self label:title frame:NSMakeRect(26,209,588,30) size:20 weight:NSFontWeightSemibold view:self.missingFiles];
+    NSString *hint=[self text:@"Search Google for “a-train.zip” or look for A-Train at Macintosh Repository or Macintosh Garden. Import your ZIP or a folder with all three disk images."
+                           de:@"Suche bei Google nach „a-train.zip“ oder bei Macintosh Repository oder Macintosh Garden nach A-Train. Importiere dein ZIP oder den Ordner mit allen drei Disketten."];
+    [self label:hint frame:NSMakeRect(26,145,588,58) size:14 weight:NSFontWeightRegular view:self.missingFiles];
+
+    NSMutableArray<NSString *> *names=[NSMutableArray array];
+    for(size_t i=0;i<sizeof disks/sizeof disks[0];i++){
+        NSString *name=@(disks[i].name);
+        [names addObject:name];
+        CGFloat y=119-48*i;
+        [self label:name frame:NSMakeRect(26,y,320,20) size:14 weight:NSFontWeightSemibold view:self.missingFiles];
+        NSTextField *hash=[self label:@(disks[i].sha) frame:NSMakeRect(26,y-19,588,19) size:13
+                               weight:NSFontWeightRegular view:self.missingFiles];
+        hash.font=[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightRegular];
+        hash.selectable=YES;
+        hash.textColor=NSColor.secondaryLabelColor;
+        hash.toolTip=@"SHA-256";
+    }
+    NSTextField *heading=[self label:@"SHA-256" frame:NSMakeRect(432,119,182,20) size:12
+                             weight:NSFontWeightMedium view:self.missingFiles];
+    heading.alignment=NSTextAlignmentRight;
+    heading.textColor=NSColor.secondaryLabelColor;
+
+    self.importedFiles=[[NSView alloc] initWithFrame:NSMakeRect(0,116,640,138)];
+    [body addSubview:self.importedFiles];
+    [self label:[self text:@"Game files" de:@"Spieldateien"] frame:NSMakeRect(26,85,588,30)
+           size:20 weight:NSFontWeightSemibold view:self.importedFiles];
+    NSString *text=[self text:@"A-Train III and the Construction Set use the verified disks in Application Support. You can play offline."
+                           de:@"A-Train III und das Construction Set verwenden die geprüften Disketten in Application Support. Du kannst offline spielen."];
+    [self label:text frame:NSMakeRect(26,36,588,46) size:14 weight:NSFontWeightRegular view:self.importedFiles];
+    NSTextField *files=[self label:[names componentsJoinedByString:@"      "] frame:NSMakeRect(27,12,588,22)
+                            size:13 weight:NSFontWeightMedium view:self.importedFiles];
+    files.font=[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium];
 }
 - (void)windowWillClose:(NSNotification *)note { [NSApp stopModalWithCode:0]; }
 - (int)run {
@@ -86,26 +129,13 @@ extern BOOL import_disks(NSURL *url,NSString **error);
     self.window.delegate=self;
     NSView *body=self.window.contentView;
     NSView *banner=[[ATBanner alloc] initWithFrame:NSMakeRect(0,254,640,136)];
+    banner.autoresizingMask=NSViewMinYMargin;
     [body addSubview:banner];
     [self label:@"A-Train III" frame:NSMakeRect(25,66,290,51) size:38 weight:NSFontWeightBold view:banner].textColor=NSColor.whiteColor;
     [self label:@"Macintosh 1.0" frame:NSMakeRect(27,42,270,24) size:15 weight:NSFontWeightMedium view:banner].textColor=NSColor.whiteColor;
     NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     [self label:[@"Wrapper " stringByAppendingString:version] frame:NSMakeRect(27,21,270,20) size:13 weight:NSFontWeightMedium view:banner].textColor=[NSColor colorWithSRGBRed:1 green:.83 blue:.43 alpha:1];
-    [self label:[self text:@"Game files" de:@"Spieldateien"] frame:NSMakeRect(26,201,250,30) size:20 weight:NSFontWeightSemibold view:body];
-    NSArray *sources = @[@"Macintosh Repository ↗", @"Macintosh Garden ↗"];
-    for (NSInteger i=0; i<sources.count; ++i) {
-        NSButton *info=[NSButton buttonWithTitle:sources[i] target:self action:@selector(help:)];
-        info.tag=i;
-        info.bordered=NO;
-        info.contentTintColor=NSColor.linkColor;
-        info.frame=i ? NSMakeRect(463,205,158,26) : NSMakeRect(274,205,186,26);
-        [body addSubview:info];
-    }
-    NSString *text=[self text:@"Import your copy of a-train.zip or the folder containing the three disk images. The game and Construction Set use a local copy."
-                           de:@"Importiere deine Kopie von a-train.zip oder den Ordner mit den drei Disketten. Spiel und Construction Set verwenden eine lokale Kopie."];
-    [self label:text frame:NSMakeRect(26,152,588,46) size:14 weight:NSFontWeightRegular view:body];
-    NSTextField *files=[self label:@"BW.dsk      Color.dsk      ConstructionSet.dsk" frame:NSMakeRect(27,128,588,22) size:13 weight:NSFontWeightMedium view:body];
-    files.font=[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium];
+    [self setupFiles:body];
     self.status=[self label:@"" frame:NSMakeRect(26,87,588,22) size:14 weight:NSFontWeightMedium view:body];
     NSBox *line=[[NSBox alloc] initWithFrame:NSMakeRect(26,69,588,2)];
     line.boxType=NSBoxSeparator;[body addSubview:line];

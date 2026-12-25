@@ -47,6 +47,7 @@ int mr_train_covers_pixel(unsigned pos,int interpolating);
 int mr_train_pixel_restored(unsigned pos,int interpolating);
 void mr_train_motion_enable(int enabled);
 void mr_train_motion_reset(void);
+void mr_train_motion_turn(void);
 void mr_map_scroll(uint32_t base,Rect dest,int dx,int dy);
 void mr_train_motion_cadence_changed(void);
 void mr_train_motion_begin_call(MRTrainDrawCall *call,uint32_t addr,uint32_t caller,uint32_t sp,uint32_t frame);

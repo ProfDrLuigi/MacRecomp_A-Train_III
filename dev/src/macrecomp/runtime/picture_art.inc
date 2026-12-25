@@ -79,6 +79,19 @@ static SDL_Texture *art_texture(unsigned id){
     }
     return a->texture;
 }
+// Preload the toolbar, pressed icons, construction previews and rolling
+// stock before a moving train can be interrupted by a first-time decode.
+// The large advisor portraits and title sequence have separate lifetimes.
+static void preload_game_pictures(void) {
+    if (!art_load()) return;
+    unsigned count = 0;
+    for (unsigned id = 0; id < sizeof art / sizeof *art; id++) {
+        if (!art[id].size || (id > 238 && id < 2000)) continue;
+        if (art_texture(id)) count++;
+    }
+    if (getenv("MR_PERF_TRACE"))
+        fprintf(stderr, "[preload] %u game pictures uploaded\n", count);
+}
 static SDL_Rect project_art(SDL_Rect src,SDL_Rect dst,Rect b){
     int l=dst.x+(b.left-src.x)*dst.w/src.w,t=dst.y+(b.top-src.y)*dst.h/src.h;
     return (SDL_Rect){l,t,dst.x+(b.right-src.x)*dst.w/src.w-l,dst.y+(b.bottom-src.y)*dst.h/src.h-t};

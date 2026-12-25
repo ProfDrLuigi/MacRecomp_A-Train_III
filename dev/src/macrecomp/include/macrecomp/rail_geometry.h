@@ -22,18 +22,20 @@ static inline int mr_rail_height(unsigned tile){
     unsigned k=(tile-298)%12, row=tile<346?0:tile<358?1:2;
     return height[row][k]+mr_rail_padding(tile);
 }
+// A diagonal cell is the shortest straight. Keep its coupler spacing
+// for every heading, measuring length before the isometric Y projection.
+#define MR_HALF_PITCH (8.0 * 1.4142135623730951)
+static inline MRRailPose mr_car_pose(double dx,double dy){
+    double length=hypot(dx,2*dy);
+    if(dx<0){dx=-dx;dy=-dy;}
+    dx/=length;dy=2*dy/length;
+    double half=MR_HALF_PITCH-.29;
+    MRRailPose g={16,16,dx*half,dy*half*.5,-dy*3.65,dx*1.825,.93};
+    return g;
+}
 static inline MRRailPose mr_rail_pose(unsigned tile){
-    unsigned row=tile<346?0:tile<358?1:2;
     const int *c=mr_rail_chord(tile);
-    double x=16+c[0], y=mr_rail_height(tile)-7.5+c[1];
-    double len=hypot(c[2],2*c[3]),dx=c[2]/len,dy=2*c[3]/len;
-    double vx=-dy*3.65,vy=dx*1.825;
-    double half=len-.29;
-    if(dx>0)half=fmin(half,(fmin(x,32-x)-fabs(vx)-.05)/dx);
-    double ux=dx*half,uy=dy*half*.5;
-    double z=fmin(.93,(y-fabs(uy)-vy-.1)/(row==1?2.1:row==2?7.0:7.8));
-    MRRailPose result={x,y,ux,uy,vx,vy,z};
-    return result;
+    return mr_car_pose(c[2],c[3]);
 }
 // The moving curve and the pre-rendered straight share one night palette.
 typedef struct { unsigned r,g,b; int glass; } MRRailColor;

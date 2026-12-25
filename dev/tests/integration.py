@@ -30,7 +30,7 @@ with (out/'editor-display.plist').open('wb') as file:
     plistlib.dump(dict(Width=960,Height=720,Zoom=1,SmoothZoom=False,Fullscreen=False,
                        Language=0,ToolbarX=0,ToolbarY=-1,GameSpeed=0,SmoothTrains=False,ModernHouses=False),file)
 subprocess.run([*prefix,game,'--import',args.media.resolve()],env=env,check=True)
-def run(app,name,seconds,**actions):
+def run(app,name,seconds,capture=True,**actions):
     # Give the Intel slice more time, including when both this Python
     # interpreter and the game run through Rosetta.
     seconds=seconds*2+4 if intel_test else seconds
@@ -41,12 +41,13 @@ def run(app,name,seconds,**actions):
         # These waits count render passes, not milliseconds. Under Rosetta
         # the two startup dialogs alone can take longer than the test limit.
         settings.update(MR_RESOLUTION='1920x1080',
-                        MR_BUTTONCLICK='960,540,16' if intel_test else '960,540,100',
+                        MR_BUTTONCLICK='960,540,16',
                         MR_MODALCLICK='990,505,8;939,625,24' if intel_test else '990,505,50;939,625,150')
     if 'MR_MODALCLICK' in actions:
         settings['MR_MODALCLICK']=actions.pop('MR_MODALCLICK')
-    settings.update(MR_PREFS_PATH=str(out/(app.name+'.prefs')), MR_TEST_QUIT_AFTER=str(seconds),
-                    MR_RENDER_SHOT=str(out/(name+'.ppm')),**actions)
+    if capture:
+        settings['MR_RENDER_SHOT']=str(out/(name+'.ppm'))
+    settings.update(MR_PREFS_PATH=str(out/(app.name+'.prefs')), MR_TEST_QUIT_AFTER=str(seconds),**actions)
     log=out/(name+'.log')
     with log.open('wb') as file:
         subprocess.run([*prefix,app,"--play"],env=settings,cwd=out,stdout=file,stderr=subprocess.STDOUT,
@@ -59,11 +60,20 @@ def run(app,name,seconds,**actions):
                    if line.startswith('[view] title=') and not (name=='launch' and line.startswith('[view] title=A-Train Construction Set ')))
     return data
 
+def check_intro_skip(log, cursor):
+    # The first click must take us directly to the scenario chooser (PICT 512).
+    start=log.index('[intro] picture=257 seconds=8')
+    chooser=log.index('[art] id=512 ')
+    assert log.index('[cursor] '+cursor+' ') < start < chooser
+    assert log[start:chooser].count('[intro] picture=')==1
+    assert '[cursor] system\n' not in log[start:chooser]
+
 def check_launch():
-    log=run(game,'launch',12 if intel_test else 6,
+    log=run(game,'launch',12 if intel_test else 6,MR_INTRO_TRACE='1',MR_ART_TRACE='1',
             MR_ZOOM='4' if intel_test else '1',
             MRCLICK='52,10,8' if intel_test else '52,10,26',MR_MENU_PICK='80,86',
             MR_EDITOR_SHOT=str(out/'editor.ppm'),MR_TEST_PAUSED_RESOLUTION='0')
+    check_intro_skip(log,'railway')
     assert log.count('[editor] launched pid=')==1 and "OpenRF 'Example_7'" in log
     assert '[pause] active=1' in log and '[pause] Construction Set opened' in log
     assert '[pause] active=0' not in log
@@ -80,8 +90,8 @@ def check_preferences(modern):
     # Use the gear or the Options menu and real modal click targets at 140%.
     # The editor has no music control and uses different row positions.
     for app,item,language_y,tools_y,filename in (
-        (editor,4,509,769,'editor-display.plist'),
-        (game,2,555,779,'display.plist'),
+        (editor,4,469,729,'editor-display.plist'),
+        (game,2,515,739,'display.plist'),
     ):
         path=out/filename
         for button,action in ((1380,'discard'),(552,'apply')):
@@ -93,15 +103,18 @@ def check_preferences(modern):
             # Change resolution, language, toolbar size and position, lot lines and graphics.
             graphic=1060 if modern else 1350
             # Property lines, dock, cursor, scrolling, then auto-hide (game only).
-            controls=(596,664,731,801) if app==editor else (584,640,695,751,807)
+            controls=(556,624,691,761) if app==editor else (544,600,655,711,767)
             gear=app==game and modern
             launch=dict(MR_TEST_TOOLS='ULG') if gear else dict(
                 MRCLICK='106,10,8' if intel_test else '106,10,26',MR_MENU_PICK=f'112,{10+19*item}')
             toggles=''.join(f'!522,{y},300;' for y in controls)
-            log=run(app,name,12 if intel_test else 10,MR_LANGUAGE='de',MR_MODERN_HOUSES=str(int(modern)),
+            # The first click on the disabled track must leave 60 FPS alone.
+            # Then turn VSync off, select the maximum, and exercise OK or Cancel.
+            frame_options='!1468,835,300;!522,835,300;!1468,835,300;'
+            log=run(app,name,12,capture=False,MR_LANGUAGE='de',MR_MODERN_HOUSES=str(int(modern)),
                     **launch,MR_MENU_RENDER_TRACE='1',
-                    MR_TEST_TRACK_CURSOR=f'!1214,{379 if app==editor else 445},410;!1460,{language_y},300;!1460,{tools_y},300;'
-                                         f'{toggles}!{graphic},268,300;!{button},873,350')
+                    MR_TEST_TRACK_CURSOR=f'!1214,{339 if app==editor else 405},410;!1460,{language_y},300;!1460,{tools_y},300;'
+                                         f'{toggles}{frame_options}!{graphic},228,300;!{button},913,350')
             assert f'[menu] result 131/{item}' in log, log[-1200:]
             bar=[line for line in log.splitlines() if '[native-menu] bar' in line]
             assert bar and all(s not in line for s in ('Bearbeiten','Ansicht','text=*') for line in bar)
@@ -114,6 +127,8 @@ def check_preferences(modern):
             assert display['Language']==(2 if applied else 1), display
             assert display['ToolbarScale']==(105 if applied else 100), display
             assert display['LotBoundaries']==applied, display
+            assert display['VSync']==(not applied),display
+            assert display['FrameLimit']==(240 if applied else 60),display
             assert display.get('RailCursor',True)==(not applied),display
             if applied:
                 assert '[cursor] railway' in log and '[cursor] system' in log
@@ -172,6 +187,51 @@ def check_zoom():
         assert plistlib.loads(path.read_bytes())['Zoom']==5
     print('Modern wheel and toolbar zoom across all five levels OK',flush=True)
 
+def check_turn_motion():
+    # The fifth scenario has moving trains already on the tracks. Allow
+    # their cadence to settle before rotating through all four views.
+    (out/'display.plist').write_bytes(plistlib.dumps(dict(Width=1920,Height=1080,Zoom=3,
+        ToolbarBottom=True,GameSpeed=4,ModernHouses=True,SmoothTrains=True)))
+    # Reading frames back from Metal can dominate the simulation under
+    # Rosetta. Sample actual poses directly from the presentation pass.
+    sequence='.................>..........>..........>..........>' if intel_test else '........>......>......>......>'
+    log=run(game,'turn-motion',16,capture=False,MR_TRAIN_PATH_TEST='0',MR_TRAIN_MOTION_TRACE='1',
+            MR_TEST_TOOLS=sequence,
+            MR_MODALCLICK='990,577,8;939,625,24' if intel_test else '990,577,50;939,625,150')
+    assert re.findall(r'\[turn\] angle=(\d+)',log)==['90','180','270','0']
+    views=log.split('[turn]')
+    steps=[re.findall(r'\[train-motion\] train=0 .*?duration=(\d+) ms',v) for v in views]
+    assert len(steps[0])>=2,steps
+    # A reset repeats the startup estimate instead of using measured steps.
+    assert sum(bool(s) for s in steps[1:])>=2,steps
+    assert any(s and s[0]!=steps[0][0] for s in steps[1:]),steps
+    # Undo the 2:1 projection before measuring cars and couplers. The
+    # apparent screen width should change, the ground length must not.
+    frames={}
+    for tick,slot,x,y,u,v in re.findall(
+            r'\[rail-pose\] (\d+) train=0 slot=(\d+) cell=\d+ center=([^,]+),(\S+) axis=([^,]+),(\S+)',log):
+        centre=complex(float(x),2*float(y))
+        axis=complex(float(u),2*float(v))
+        assert abs(2*abs(axis)-(16*2**.5-.58))<.001,(tick,slot,axis)
+        frames.setdefault(tick,{})[int(slot)]=(centre-axis,centre+axis)
+    coupled=0
+    for tick,parts in frames.items():
+        for j in (0,1):
+            if j in parts and j+1 in parts:
+                gap=min(abs(a-b) for a in parts[j] for b in parts[j+1])
+                assert .45<gap<.65,(tick,j,gap)
+                coupled+=1
+    assert coupled>10,coupled
+    # At least one turn should catch the lead car in mid-step. It can
+    # legitimately be waiting at a station during the other turns.
+    continued=False
+    for v in views[1:]:
+        before_step=v.split('[train-motion] train=0 ')[0]
+        centres=re.findall(r'\[rail-pose\] \d+ train=0 slot=0 cell=\d+ center=(\S+)',before_step)
+        if len(set(centres))>=2:continued=True
+    assert continued,'No in-flight motion survived the camera turns'
+    print('Smooth train motion and timing across all four camera turns OK',flush=True)
+
 def check_bottom_toolbar():
     # Send real SDL events at the toolbar edge, then select an icon.
     # A bottom toolbar must never write over the floating palette's anchor.
@@ -210,7 +270,12 @@ def check_large_ui():
     path.write_bytes(plistlib.dumps(dict(Width=2056, Height=1329, PanelScale=130, Zoom=3,
         ModernHouses=True, RailCursor=False)))
     log=run(editor,'large-system',3)
-    assert re.search(r'\[cursor\] system-scaled \d+x\d+ hotspot=\d+,\d+ size=46',log),log[-900:]
+    # Check the arrow's visible height in window points. The system's
+    # transparent canvas and hotspot vary between macOS releases.
+    arrow=re.search(r'\[cursor\] system-scaled (\d+)x(\d+) hotspot=(\d+),(\d+) size=(\d+) density=(\d+)',log)
+    assert arrow,log[-900:]
+    w,h,x,y,visible,density=map(int,arrow.groups())
+    assert visible==63 and h>=visible and 0<=x<w and 0<=y<h and density in (1,2),arrow[0]
     assert '[cursor] railway' not in log
     print('Large Retina interface and both cursor sizes OK',flush=True)
 
@@ -275,14 +340,33 @@ def check_map_edges():
     assert '[edge]' not in log
     prefs['EdgeScroll']=True
     path.write_bytes(plistlib.dumps(prefs))
-    log=run(game,'edges',7,MR_TEST_TOOLS='@@@@@L',MR_TEST_EDGE_POINTS=
-            '1919,510;930,18;960,937;1,500;1,1050')
-    directions=re.findall(r'\[edge\] direction=(\S+)',log)
-    assert [d for i,d in enumerate(directions) if not i or d!=directions[i-1]]==[
-        '1,0','0,-1','0,1','-1,0'],directions
-    log=run(game,'edge-ui',6,MR_TEST_TOOLS='U@G@',MR_TEST_EDGE_POINTS='1919,1050;1919,500')
-    assert '[edge]' not in log and '[menu] result 131/2' in log
-    print('Map edges, menu reveal, toolbar and modal protection OK',flush=True)
+    def scroll(name,points,expected):
+        # Start away from the bounds so the viewport itself has to move.
+        log=run(game,name,7,MR_TEST_PAN='250,300',MR_MENU_RENDER_TRACE='1',
+                MR_TEST_TOOLS='@'*len(points)+'L',MR_TEST_EDGE_POINTS=';'.join(points))
+        directions=re.findall(r'\[edge\] direction=(\S+)',log)
+        assert [d for i,d in enumerate(directions) if not i or d!=directions[i-1]]==expected,directions
+        positions=[int(v) for v in re.findall(r'\[pan\] delta=0,-?\d+ viewport=\d+,(\d+)',log)]
+        assert min(positions)<300 and positions[-1]>min(positions),positions
+        assert '[menu-reveal] edge' not in log
+    scroll('edges',['1919,510','930,18','960,937','1,500','1,1050','960,0','960,1079'],
+           ['1,0','0,-1','0,1','-1,0','0,-1','0,1'])
+    # The upper left still reveals the menu. The dock buttons and dialogs
+    # consume hover input even when they are next to the window edge.
+    log=run(game,'edge-ui',6,MR_TEST_TOOLS='@@G@',MR_MENU_RENDER_TRACE='1',
+            MR_TEST_EDGE_POINTS='80,0;1919,1050;1919,500')
+    assert '[menu-reveal] edge' in log and '[edge]' not in log and '[menu] result 131/2' in log
+    prefs.update(ToolbarBottom=False,ToolbarScale=150)
+    path.write_bytes(plistlib.dumps(prefs))
+    scroll('edge-status',['960,1','440,1079','960,0','1580,1079'],['0,-1','0,1']*2)
+    # At 1x the original scrollbar can have a zero range. The rows under
+    # a full-width dock still have to be reachable in both directions.
+    prefs.update(Zoom=1,ToolbarBottom=True)
+    path.write_bytes(plistlib.dumps(prefs))
+    log=run(game,'edge-full-map',6,MR_TEST_TOOLS='@.@.L',MR_TEST_EDGE_POINTS='960,1079;960,0')
+    positions=[int(v) for v in re.findall(r'\[pan\] delta=0,-?\d+ viewport=\d+,(\d+)',log)]
+    assert positions and max(positions)>max(positions[0],positions[-1]),positions
+    print('Map and window edges, menu reveal, toolbar and modal protection OK',flush=True)
 
 def check_classic_controls():
     display_path=out/'display.plist'
@@ -291,7 +375,8 @@ def check_classic_controls():
     display.update(Language=0,Zoom=zoom,ModernHouses=False,GameSpeed=4,ToolbarBottom=False,AutoHideMenu=False,RailCursor=False)
     display_path.write_bytes(plistlib.dumps(display))
     log=run(game,'classic-controls',8 if intel_test else 6,MR_LANGUAGE='en',MR_MODERN_HOUSES='0',
-            MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1',MR_MENU_RENDER_TRACE='1')
+            MR_TEST_TOOLS='+]-[',MR_SPEED_TRACE='1',MR_MENU_RENDER_TRACE='1',MR_INTRO_TRACE='1',MR_ART_TRACE='1')
+    check_intro_skip(log,'system-scaled')
     assert '[funds]' in log and '[cursor] railway' not in log
     assert f'[toolbar] zoom delta=1 level={zoom+1}' in log
     assert f'[toolbar] zoom delta=-1 level={zoom}' in log
@@ -307,6 +392,30 @@ if args.smoke:
     shutil.rmtree(out)
     raise SystemExit(0)
 
+def check_intro_loop():
+    # No test clicks. Verify one full cycle at the original speed.
+    import time
+    path=out/'intro-loop.log'
+    settings=dict(env,MR_INTRO_TRACE='1',MR_PREFS_PATH=str(out/'intro.prefs'))
+    with path.open('wb') as f, subprocess.Popen([*prefix,game,'--play'],env=settings,cwd=out,
+                                               stdout=f,stderr=subprocess.STDOUT) as proc:
+        try:
+            deadline=time.monotonic()+45
+            while proc.poll() is None and time.monotonic()<deadline:
+                if path.read_bytes().count(b'[intro] picture=')>=4:
+                    break
+                time.sleep(.2)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+    pictures=re.findall(r'\[intro\] picture=(\d+) seconds=(\d+)',path.read_text(errors='replace'))
+    assert pictures==[('257','8'),('256','8'),('258','12'),('257','8')],pictures
+    print('Original intro sequence loops until a click OK',flush=True)
+
 def tiles(path):
     raw=path.read_bytes()
     base,table=struct.unpack_from('>II',raw)
@@ -319,6 +428,7 @@ def tiles(path):
             return struct.unpack_from('>7168H',raw,start+4)
     raise RuntimeError('No tile data')
 
+check_intro_loop()
 check_launch()
 for i in range(1,7):
     log=run(editor,f'example{i}',5,MRCLICK='180,10,22',MR_MENU_PICK=f'190,{10+19*i}',
@@ -332,7 +442,9 @@ for turn in (0,1):
     log=run(editor,f'rescue{turn}',8,MR_OPEN_PATH=str(original.with_name('Example_5.atrain')),
             MR_DISPLAY_PREFS_PATH=str(out/'rescue-display.plist'),MR_RESOLUTION='1920x1080',
             MR_ZOOM='5',MR_TEST_PAN='1408,704',MR_MODERN_HOUSES='1',
-            MR_TEST_TOOLS='>>>' if turn else '',MR_TEST_AIRPORT_RESCUE=f'5,-4,{turn},{1+turn}')
+            MR_TEST_TOOLS='>>>' if turn else '',MR_TEST_AIRPORT_RESCUE=f'5,-4,{turn},{3 if turn else 1}',
+            MR_TEST_OVERFLIGHT='3' if turn else '4')
+    assert '[air] type=' not in log.split('[airport] departure=')[0], 'Two simultaneous planes'
     if turn:
         assert all(f'[turn] angle={degrees} ' in log for degrees in (90,180,270)),log[-1200:]
     phases=re.findall(r'\[airport\] rescue=(\w+) seconds=[\d.-]+ altitude=([\d.]+)',log)
@@ -371,7 +483,7 @@ assert display['Language']==1 and display['ModernHouses']
 # Confirm the displayed resolution selector and graphics button act on
 # the editor window when the user confirms the new preferences dialog.
 log=run(editor,'resolution',6,MR_RESOLUTION='1920x1080',MRCLICK='106,10,26',MRMENU='131,4',
-        MR_TEST_TRACK_CURSOR='!1214,379,420;!1060,268,320;!552,873,350')
+        MR_TEST_TRACK_CURSOR='!1214,339,420;!1060,228,320;!552,913,350')
 display=plistlib.loads((out/'editor-display.plist').read_bytes())
 assert '[preferences] apply' in log and not display['ModernHouses'] and display['Language']==1, display
 width,height=display['Width'],display['Height']
@@ -406,6 +518,7 @@ print('Five startup languages in game and editor OK')
 check_ski_advisor()
 check_schedule_switch()
 check_zoom()
+check_turn_motion()
 check_preferences(False)
 check_preferences(True)
 check_large_ui()

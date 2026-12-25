@@ -1,13 +1,15 @@
-# Validation for wrapper 1.0.5
+# Validation for wrapper 1.0.6
 
 ## Release layout
+
+For 1.0.6 the launcher was checked before and after import in English and German. The three checksums in the launcher and README match the local archive. Archive and import checks passed on arm64 and x86_64 under Rosetta. The camera, zoom, map edges and train movement were checked on the current runtime before packaging.
 
 From the repository root, verify the local archive before extracting it.
 
 ```sh
 (cd release && shasum -a 256 -c SHA256SUMS)
 export MTL_HUD_ENABLED=1
-python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.5.zip "$HOME/Downloads/a-train.zip"
+python3 -B dev/tests/release.py release/A-Train-III-macOS-universal-1.0.6.zip "$HOME/Downloads/a-train.zip"
 ```
 
 The [release test](tests/release.py) checks the ZIP member list and CRCs, extracts the app into a temporary directory, verifies its code signature, macOS 11.0 deployment target in both slices of all four Universal 2 binaries, and checks dependency paths and modern asset checksums. It compares bundle files with original archive members and reconstructed resources. It also checks the two executables for whole embedded disk or cache payloads of at least 64 bytes.

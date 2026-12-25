@@ -81,6 +81,23 @@ def main():
     sys.argv = ["lift68k",str(jt_file.parent/f"CODE_{sid}.bin"),"--seg",str(sid),
                 "--jt",str(jt_file),"-o",sys.argv[3],"--entry",",".join(hex(e) for e in entries)]
     lift.main()
+    if sid == 2 and not editor:
+        # Keep the game's picture loading, durations in D0 and cleanup. Its
+        # busy waits read the low-memory clock without yielding to the host.
+        # D7 remembers a click through the final title draw (menu backdrop).
+        output = Path(sys.argv[sys.argv.index("-o") + 1]) / "code_2.c"
+        translated = '#include "macrecomp/toolbox.h"\n' + output.read_text()
+        for address, action in (
+            ("e86", "SET_DB(7,plat_intro_wait(M.d[0])); goto Le9c;"),
+            ("ebc", "SET_DB(7,plat_intro_wait(M.d[0])); goto Led2;"),
+            # Recompute the port rectangle before replaying the first image.
+            ("f20", "if((uint8_t)M.d[7] || plat_intro_wait(M.d[0])) goto Lf36; goto Le0a;"),
+        ):
+            marker = f"L{address}:;\n  /* 0{address} move.l d0, -(a7) */"
+            if translated.count(marker) != 1:
+                raise ValueError(f"Unexpected A-Train intro at {address}")
+            translated = translated.replace(marker, f"L{address}:;\n  {action}")
+        output.write_text(translated)
     if sid == 2 and editor:
         # The two original startup pictures use a private screen port.
         # Complete just their Button waits without injecting mouse events.

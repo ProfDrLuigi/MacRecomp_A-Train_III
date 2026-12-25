@@ -11,9 +11,15 @@
 namespace {
 using namespace std;
 #include "map_primitives.hpp"
-static uint8_t surface[256][256][4];
+// A worker draws into its own bitmap. AppKit and SDL stay on the main thread.
+static thread_local uint8_t surface[256][256][4];
+struct Bitmap {
+    CGContextRef context=nullptr;
+    ~Bitmap(){ if(context)CGContextRelease(context); }
+};
 template<size_t N> static bool begin_frame(uint8_t (&pixels)[N][N][4]){
-    static CGContextRef bitmap;
+    static thread_local Bitmap storage;
+    CGContextRef &bitmap=storage.context;
     if(!bitmap){
         auto space=CGColorSpaceCreateDeviceRGB();
         bitmap=CGBitmapContextCreate(pixels,N,N,8,4*N,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);

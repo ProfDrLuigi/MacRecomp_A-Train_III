@@ -36,7 +36,7 @@ typedef struct {
     double x,y,vx,vy,height,gear,pitch;
 } AirportFlight;
 
-static int airport_flight(int cell,double elapsed,int turn_back,int kind,int rescue,AirportFlight *plane){
+static int airport_flight(int cell,double elapsed,int turn_back,int kind,int rescue,unsigned paint,AirportFlight *plane){
     // Use the approach with more room before the edge of this particular map.
     int row=cell/64,column=2*(cell%64)+(row&1);
     int northeast=128-column<row?128-column:row;
@@ -49,7 +49,9 @@ static int airport_flight(int cell,double elapsed,int turn_back,int kind,int res
     double margin=2.*M_SQRT2*(cruise+20.);
     double inbound=step*fmax(northeast,southwest)+margin;
     double outbound=turn_back?inbound:step*fmin(northeast,southwest)+margin;
-    double speed=48.,touchdown=step;
+    // Use the same speed for the glide, braking distance and takeoff.
+    // Response and hold times stay in seconds regardless of livery.
+    double speed=paint%JET_PAINTS==RED_WHITE_JET?32.:48.,touchdown=step;
     // Stop short of the midfield taxiway to leave the fire engine room.
     double stop=rescue?length*.5-RESCUE_STOP:turn_back?length-15.:length*.5;
     double roll=2.*(stop-touchdown)/speed;

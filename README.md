@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.5 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.5/A-Train-III-macOS-universal-1.0.5.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.6 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.6/A-Train-III-macOS-universal-1.0.6.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -31,17 +31,25 @@ Build a railway, watch a city grow around it, then ride the evening train home. 
 
 ### Where to find the Macintosh edition
 
-Look for **`a-train.zip`** (approximately 48.34 MB) under **Download A-Train for Mac** at [Macintosh Repository](https://www.macintoshrepository.org/4768-a-train) or on the [Macintosh Garden A-Train page](https://macintoshgarden.org/games/a-train). Both pages are linked in the launcher. Use a copy you are entitled to use. The original disks, resource files, scenarios and scanned manuals are excluded from this repository and the wrapper ZIP.
+Search Google for **`a-train.zip`** or look for **A-Train** at **Macintosh Repository** or **Macintosh Garden**. Use your own copy of the Macintosh game and Construction Set. Before import, the launcher shows the three required disk images and their SHA-256 checksums.
 
-| Required disk | What the wrapper reads |
+| Required disk | SHA-256 |
 | --- | --- |
-| `BW.dsk` | Main game, scenarios, original music and monochrome resources |
-| `Color.dsk` | Color graphics |
-| `ConstructionSet.dsk` | Map editor and six example maps |
+| `BW.dsk` | `1c248dcb4f341e4d9a1ce53eae8be14627f051af35e1f7ef67c6d0a429aa5214` |
+| `Color.dsk` | `67ab7f7100b5850bdf33ba18d55e9cf2f792c07580d987fae408f69f978edaf6` |
+| `ConstructionSet.dsk` | `4d0ec8a1962cebf1e62017b24d6b5ca7b00272de9cbd4ee8533d1e1355a14791` |
 
 **All three disks are required** for both launch options. The extra `Editor.dsk` in the archive is a separate editor and is ignored. The wrapper checks the contents of each disk against [known SHA-256 values](dev/media.json). It keeps the three verified images and reconstructs the resources locally in `~/Library/Application Support/A-Train III/`. After import you can play offline. Save your own maps outside the generated `GameData` folder.
 
 ## What's new in A-Train III for macOS
+
+### New in 1.0.6
+
+- **Offline launcher** · Before import, the launcher lists the required files and copyable SHA-256 checksums in English or German.
+- **Smoother train rides** · The camera reuses the visible terrain and draws the newly exposed strips as it moves. Trains keep their spacing on curves and their motion through map rotations.
+- **Display timing** · Enable **VSync** to synchronize with the display, or turn it off to set a frame limit from 30 to 240 FPS.
+- **Map and controls** · Scroll at all four edges, use the upper left to reveal the menu, and choose a scalable railway or macOS pointer from the intro onward. Click to skip the repeating intro and choose a scenario.
+- **Air traffic** · Each runway handles one aircraft at a time. Takeoffs and landings now use a more consistent speed.
 
 ### New in 1.0.5
 
@@ -107,7 +115,7 @@ The modern landscape includes a variety of animated animals and randomly timed e
 
 | Control | Function |
 | --- | --- |
-| Top edge of the game window or **Tab** | Reveal the in-game menu. Press Tab again or Esc to hide it. |
+| Top edge of the game window or **Tab** | Reveal the in-game menu. With edge scrolling enabled, use the left quarter of the top edge. Press Tab again or Esc to hide the menu. |
 | Arrow keys | Move the map in four directions |
 | Drag with the right mouse button | Pan the map directly |
 | Right-click without dragging | Close the current panel or menu |
@@ -125,13 +133,13 @@ The modern landscape includes a variety of animated animals and randomly timed e
 | :---: | :---: |
 | [![The vertical toolbar and the new black status strip showing date, time, assets and cash](screenshots/status-strip.jpg)](screenshots/status-strip.jpg) | [![The fixed bottom toolbar with date, time and cash on the right](screenshots/bottom-toolbar.jpg)](screenshots/bottom-toolbar.jpg) |
 
-**Since 1.0.3** · The in-game menu hides automatically. Move the pointer to the top edge or press **Tab** to bring it back. In modern graphics, the gear beside **Speed +** opens Preferences in both layouts.
+**Since 1.0.3** · The in-game menu hides automatically. Move the pointer to the top left or press **Tab** to bring it back. In modern graphics, the gear beside **Speed +** opens Preferences in both layouts.
 
 - **Game speed** has its own minus and plus buttons beneath the zoom controls. Press **P** to pause or resume in modern mode. A large pause indicator appears on screen while the simulation and its animations are paused.
 - **Bulldozer** is a new unified demolition tool. Remove your own tracks, stations, buildings and plots without opening each separate construction category. You can also take a train off the tracks and return it to the depot.
 - **Property overlay** highlights your company's holdings with translucent green shading. Plot boundaries can also be toggled.
 - **Tooltips** explain the modern toolbar icons when you hover over them. Drag the vertical toolbar by its handle to reposition it.
-- Enable **Scroll at map edges** to pan by resting the pointer near the edge of the visible map. Use the strip above the bottom toolbar or just below the top menu. Scrolling stops over controls and dialogs.
+- Enable **Scroll at map edges** to pan by resting the pointer near the edge of the visible map. The left quarter of the top edge reveals the hidden menu. The rest scrolls up. To scroll down, rest just above the bottom toolbar or at the very bottom of the window, below its buttons. Scrolling stops over controls and dialogs.
 - **Auto-hide menu** keeps the map in place while the game menu opens above it. Turn this off in **Preferences** to keep the bar visible. The Construction Set keeps its menu visible. In the editor and in classic graphics, use **Options → Preferences**.
 - **Railway cursor** uses a gold arrow with a short stretch of track. Clear the checkbox to use the standard macOS pointer. On Retina displays, both arrows scale with the window height and the **Windows** percentage.
 - **Toolbar at bottom** in **Preferences** gives you an Amiga-inspired two-row layout in both the game and the Construction Set. It stays fixed across the full width of the window. Turn it off to return to the last position of the vertical toolbar.

@@ -4,7 +4,7 @@ import argparse, hashlib, json, plistlib, shutil, struct, subprocess, zipfile
 from pathlib import Path
 
 DEV = Path(__file__).resolve().parent
-VERSION = "1.0.5"
+VERSION = "1.0.6"
 APP = "A-Train III"
 RELEASE = f"A-Train-III-macOS-universal-{VERSION}.zip"
 ART = json.loads((DEV / "assets.json").read_text())
@@ -80,7 +80,7 @@ def package():
         shutil.copyfile(DEV / "help" / name, help_dir / name)
     info = dict(CFBundleName=APP, CFBundleDisplayName=APP, CFBundleExecutable=APP,
                 CFBundleIdentifier="de.slsoft.macrecomp.atrain3", CFBundlePackageType="APPL",
-                CFBundleShortVersionString=VERSION, CFBundleVersion="7", CFBundleIconFile="A-Train.icns",
+                CFBundleShortVersionString=VERSION, CFBundleVersion="8", CFBundleIconFile="A-Train.icns",
                 CFBundleDevelopmentRegion="en",
                 CFBundleLocalizations=["en","de","fr","es","ja","zh-Hans","nl","el","it"],
                 NSHighResolutionCapable=True, LSMinimumSystemVersion="11.0",

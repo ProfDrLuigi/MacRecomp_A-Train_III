@@ -2,13 +2,13 @@
 
 [Project overview](../README.md) · [Local build](BUILD.md) · [Release verification](VALIDATION.md)
 
-A-Train III 1.0.5 targets both arm64 and x86_64 (Universal 2) on macOS 11.0 or later. Macintosh **1.0** identifies the supported game. The two version numbers are independent and appear on separate lines in the launcher.
+A-Train III 1.0.6 targets both arm64 and x86_64 (Universal 2) on macOS 11.0 or later. Macintosh **1.0** identifies the supported game. The two version numbers are independent and appear on separate lines in the launcher.
 
 ## What lives here
 
 | Path | Purpose |
 | --- | --- |
-| [src/Launcher.m](src/Launcher.m) | AppKit launcher, local import panel and archive catalog links |
+| [src/Launcher.m](src/Launcher.m) | AppKit launcher, local import panel and disk requirements and SHA-256 checksums |
 | [src/GameImport.m](src/GameImport.m) and [media.json](media.json) | Disk checks, resource reconstruction and the blank landscape |
 | [build.py](build.py) and [src](src) | HFS reader, segment translation, sound driver preparation and native build |
 | [src/atrain-diagnostic](src/atrain-diagnostic) | CMake targets and entry points for the game, Construction Set and build helper |

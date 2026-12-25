@@ -242,12 +242,17 @@ int mr_capture_info_paragraph(uint32_t base,int screen,Rect box,const uint8_t *t
 void mr_update_info_text(uint32_t base,int screen,Rect box,unsigned invert_mask);
 int mr_info_labels(uint32_t owner,MRInfoLabel *labels,int capacity);
 int mr_pixel_visible(uint32_t base,int x,int y);
-void mr_compose_desktop(uint32_t *frame);
+void mr_compose_desktop(uint32_t *frame,int game_view);
 void mr_compose_menu(uint32_t *frame);
 void plat_audio_pcm(const uint8_t *samples,unsigned count);
 void plat_defer_present(void);
 void plat_idle_wait(void);
+void plat_simulation_yield(void);
 void plat_enable_display_settings(int enable);
+enum { MR_MIN_FPS=30, MR_MAX_FPS=240, MR_DEFAULT_FPS=60 };
+void plat_set_frame_options(int vsync,int fps);
+int plat_get_vsync(void);
+int plat_get_frame_limit(void);
 void plat_set_smoothing(int enabled);
 int plat_get_smoothing(void);
 void plat_set_train_smoothing(int enabled);
@@ -261,6 +266,7 @@ void plat_pump(void);                            /* poll OS events into the queu
 int  plat_quit_requested(void);
 void plat_get_mouse(int *h, int *v);
 int  plat_button(void);
+int  plat_intro_wait(unsigned seconds);           /* true on a left click */
 uint32_t plat_ticks(void);                        /* 1/60 s since start */
 void plat_shutdown(void);
 /* next event; fills a minimal EventRecord-ish; returns 1 if a real event */
