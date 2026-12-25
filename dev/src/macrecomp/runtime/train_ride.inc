@@ -6,14 +6,17 @@ static void select_ride(int id){
     ride_id=id;
     if(getenv("MR_VIEW_TRACE"))fprintf(stderr,"[ride] following train=%d\n",id+1);
 }
+static int ride_focus(int id,double *x,double *y){
+    int ox=content_bounds.left-(int16_t)m68k_r16((mr_editor_mode?0xfa09e:0xfab2c))*32;
+    int oy=content_bounds.top-(int16_t)m68k_r16((mr_editor_mode?0xfa09c:0xfab2a))*8;
+    return mr_train_focus(id,ox,oy,x,y);
+}
 static void follow_train(void){
     if(ride_id<0||paused||!mr_can_pan()||modal_pan||right_drag||!mr_map_frame_ready())return;
     SatLayout sat;
     if(front_sat(&sat))return;
     double x,y;
-    int ox=content_bounds.left-(int16_t)m68k_r16((mr_editor_mode?0xfa09e:0xfab2c))*32;
-    int oy=content_bounds.top-(int16_t)m68k_r16((mr_editor_mode?0xfa09c:0xfab2a))*8;
-    if(!mr_train_focus(ride_id,ox,oy,&x,&y)){end_ride();return;}
+    if(!ride_focus(ride_id,&x,&y)){end_ride();return;}
     double left=x-view_area.w*.5,top=y-view_area.h*.5;
     // Keep at most one outstanding scroll request at the backing-map
     // boundary. Re-evaluate the exact world target after every scroll.

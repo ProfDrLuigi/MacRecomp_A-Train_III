@@ -5,7 +5,7 @@ extern uint64_t plat_refresh_stamp(void);
 extern uint64_t plat_refresh_interval(void);
 #endif
 
-static uint64_t frame_period, next_frame, last_refresh, nominal_period;
+static uint64_t frame_period, next_frame, last_refresh, nominal_period, pending_period;
 static int use_display_link;
 static double motion_sample, motion_period;
 static uint64_t last_scene_ms;
@@ -31,7 +31,7 @@ static void reset_frame_clock(void) {
     else if (hz < 20 || hz > 360 || getenv("MR_TEST_HIDDEN_WINDOW")) hz = 60;
     frame_period = (uint64_t)llround(SDL_GetPerformanceFrequency() / hz);
     nominal_period = frame_period;
-    next_frame = last_refresh = 0;
+    next_frame = last_refresh = pending_period = 0;
     last_scene_ms = 0;
     if (getenv("MR_PERF_TRACE"))
         fprintf(stderr, "[display-clock] %.2f Hz, %s, vsync=%d limit=%d\n",
@@ -58,12 +58,12 @@ static int frame_due(uint64_t now) {
 }
 
 // Use a uniform visual interval when the event loop or a texture upload
-// runs a few milliseconds late. Catch up gradually, with at most one
-// display interval of lag. A pause or a long gap starts a fresh timeline.
-static uint32_t sample_motion_time(void) {
+// runs a few milliseconds late. Catch up gradually, with at most two
+// display intervals of lag. A pause or a long gap starts a fresh timeline.
+static double sample_motion_time(void) {
     uint64_t scene = mr_scene_ticks();
     double period = 1000. * frame_period / SDL_GetPerformanceFrequency();
-    if (!last_scene_ms || scene <= last_scene_ms || scene - last_scene_ms > 3 * fmax(period,motion_period)) {
+    if (!last_scene_ms || scene <= last_scene_ms || scene - last_scene_ms > 5 * fmax(period,motion_period)) {
         motion_period = period;
         motion_sample = (double)scene;
     } else {
@@ -73,15 +73,19 @@ static uint32_t sample_motion_time(void) {
         if (vsync_enabled) motion_period = period;
         else {
             double elapsed = (double)(scene - last_scene_ms);
-            double observed = fmax(period, fmin(elapsed, 2 * motion_period));
-            motion_period += (observed - motion_period) * .125;
+            double observed = fmin(elapsed, 2 * motion_period);
+            motion_period = fmax(period, motion_period + (observed - motion_period) * .0625);
         }
-        double advance = (double)scene - motion_sample;
-        double step = motion_period + (advance - motion_period) * .125;
-        motion_sample = fmax((double)scene - motion_period, fmin((double)scene, motion_sample + step));
+        // Keep a small margin between the visual clock and the simulation.
+        // Otherwise a single early wake-up clips the next step to wall
+        // time and makes the following step look faster.
+        double target = (double)scene - motion_period*.5;
+        double drift = target - (motion_sample + motion_period);
+        double step = motion_period + drift*.0625;
+        motion_sample = fmax((double)scene - 2*motion_period, fmin((double)scene, motion_sample + step));
     }
     last_scene_ms = scene;
-    return (uint32_t)llround(motion_sample);
+    return motion_sample;
 }
 
 static void schedule_frame(uint64_t now) {
@@ -92,9 +96,16 @@ static void schedule_frame(uint64_t now) {
         if(interval>=nominal_period/2 && interval<=nominal_period*3){
             // Follow real refresh intervals without passing callback jitter
             // on to the trains. Switch quickly when the display changes rate.
-            if(interval>frame_period*3/2 || interval<frame_period*2/3)
-                frame_period=interval;
-            else frame_period=(frame_period*7+interval)/8;
+            if(interval>frame_period*3/2 || interval<frame_period*2/3){
+                // A single missed callback is not a change of refresh rate.
+                if(pending_period && interval>=pending_period*7/8 && interval<=pending_period*9/8){
+                    frame_period=(pending_period+interval)/2;
+                    pending_period=0;
+                }else pending_period=interval;
+            }else{
+                pending_period=0;
+                frame_period=(frame_period*7+interval)/8;
+            }
         }
 #endif
         last_refresh = refresh;

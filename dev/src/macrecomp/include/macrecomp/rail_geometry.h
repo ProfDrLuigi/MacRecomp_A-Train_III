@@ -58,4 +58,8 @@ const unsigned char *mr_render_buffer(int dir);
 extern "C"
 #endif
 const unsigned char *mr_render_car(unsigned tile,const MRRailPose *pose);
+#ifdef __cplusplus
+extern "C"
+#endif
+const unsigned char *mr_render_car_small(unsigned tile,const MRRailPose *pose);
 #endif

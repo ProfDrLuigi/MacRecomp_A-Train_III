@@ -1818,10 +1818,14 @@ void plat_idle_wait(void){
     /* The original slider controls the simulation's idle-poll budget.
      * System TickCount, sound callbacks and rendering retain real time. */
     unsigned interval=modal_pan?16000:plat_simulation_idle_us();
+    int timed=game_presentation&&!paused&&!modal_pan&&mr_train_motion_enabled&&mr_houses_enabled;
+    // Allow for guest event processing between polls. A render can span
+    // several short polls at high game speeds, especially while following.
+    if(timed)interval+=1000;
     static uint64_t last;
     uint64_t now=SDL_GetPerformanceCounter(),frequency=SDL_GetPerformanceFrequency();
+    uint64_t deadline=last+interval*frequency/1000000u;
     if(last&&frequency){
-        uint64_t deadline=last+interval*frequency/1000000u;
         while(now<deadline){
             uint64_t wake=deadline;
             if(game_presentation&&!paused&&!modal_pan&&next_frame){
@@ -1837,7 +1841,13 @@ void plat_idle_wait(void){
             now=SDL_GetPerformanceCounter();
         }
     }
-    last=SDL_GetPerformanceCounter();
+    // Keep the simulation on its own schedule. Limit catch-up after a
+    // stall to one display interval, so a long pause cannot cause a burst.
+    uint64_t end=SDL_GetPerformanceCounter();
+    if(timed&&last&&frequency){
+        uint64_t credit=SDL_min(frame_period,frequency/100);
+        last=SDL_max(deadline,end-credit);
+    }else last=end;
 }
 /* The classic application retains its pressed tool bitmap when a custom
  * palette is dismissed by the host. Restore the corresponding unpressed
@@ -2138,7 +2148,7 @@ static int map_layers(void){
     mr_train_lights(ren,&view_area,1);
     if(!mr_train_motion_render(ren,&view_area,smooth_zoom)){
         /* A renderer allocation failure must not make trains disappear. */
-        mr_map_frame(composed,map_composed);
+        mr_map_frame(composed,map_composed,NULL);
         uploaded_map=(SDL_Rect){0};
         if(SDL_UpdateTexture(map_tex,NULL,map_composed,QD_W*(int)sizeof *map_composed)!=0)return 0;
         if(!mr_houses_render(ren,&view_area,map_composed,0,0))return 0;
@@ -2220,11 +2230,35 @@ void plat_present(void){
     }
     if(game_presentation){
         mr_storage_update(mr_track_map());
-        mr_map_frame(composed,map_composed);
+        // Include the full consist at the edge of the view as well as
+        // the one-pixel sampling margin around the map texture.
+        SDL_Rect previous=view_area;
+        Rect margin={SDL_max(0,view_area.y-48),SDL_max(0,view_area.x-96),
+                     SDL_min(QD_H,view_area.y+view_area.h+48),SDL_min(QD_W,view_area.x+view_area.w+96)};
+        const Rect *region=NULL;
+        if(mr_houses_enabled&&!getenv("MR_NIGHT_CAPTURE")&&!getenv("MR_TRAIN_DEPTH_CAPTURE")){
+            if(ride_id<0||mr_houses_follow_area(&view_area,&margin))region=&margin;
+        }
+        mr_map_frame(composed,map_composed,region);
         night_capture(map_composed,now,0);
-        uint32_t sample = smooth ? sample_motion_time() : (uint32_t)mr_scene_ticks();
-        mr_interpolate_train_frame(map_composed,sample);
+        double sample = smooth ? sample_motion_time() : (double)mr_scene_ticks();
+        mr_interpolate_train_frame(map_composed,sample,region);
         follow_train();
+        if(smooth&&ride_offer>=0&&ride_id<0){
+            double x,y;
+            if(ride_focus(ride_offer,&x,&y)){
+                SDL_Rect target=view_area;
+                target.x=(int)lround(x-target.w*.5);
+                target.y=(int)lround(y-target.h*.5);
+                mr_houses_warm_ride(&target);
+            }
+        }
+        // A change of target or map origin can move more than one tile.
+        // In that case the new view needs a fresh sample of the whole map.
+        if(region&&ride_id>=0&&(abs(view_area.x-previous.x)>32||abs(view_area.y-previous.y)>32)){
+            mr_map_frame(composed,map_composed,NULL);
+            mr_interpolate_train_frame(map_composed,sample,NULL);
+        }
         if(getenv("MR_NIGHT_CAPTURE"))night_capture(mr_train_motion_preview(map_composed),now,1);
         SDL_Rect map_upload={view_area.x-1,view_area.y-1,view_area.w+2,view_area.h+2};
         if(upload_map(map_upload))return;
@@ -2393,6 +2427,14 @@ void plat_present(void){
     }
 present_frame:
     SDL_RenderPresent(ren);
+    // A busy renderer can occupy nearly every simulation poll at high
+    // software limits. Reserve a quarter interval for guest work, using
+    // any time already left before the next deadline. Skipping a complete
+    // slot here would double the frame interval on a small overrun.
+    if(smooth&&mr_houses_enabled&&!vsync_enabled&&frame_period<SDL_GetPerformanceFrequency()/70){
+        uint64_t ready=SDL_GetPerformanceCounter()+frame_period/4;
+        if(next_frame<ready)next_frame=ready;
+    }
     if(getenv("MR_FRAME_TRACE")&&mr_game_window_visible()){
         /* Sample the map area of each frame that was actually submitted.
          * This avoids a costly full-size GPU readback for every frame. */

@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
 """Package only allowlisted modern assets, runtime libraries and native binaries."""
-import argparse, hashlib, json, plistlib, shutil, struct, subprocess, zipfile
+import argparse, hashlib, plistlib, shutil, subprocess, zipfile
+from work_pack import ASSETS, check, manifest
 from pathlib import Path
 
 DEV = Path(__file__).resolve().parent
-VERSION = "1.0.6"
+VERSION = "1.0.7"
 APP = "A-Train III"
 RELEASE = f"A-Train-III-macOS-universal-{VERSION}.zip"
-ART = json.loads((DEV / "assets.json").read_text())
-HELP_FILES = (
-    "index.html", "construction-set.html", "guide-data.js", "guide-reader.js",
-    "day.jpg", "ride-along.jpg", "satellite.jpg", "freight.jpg", "stocks.jpg",
-    "night.jpg", "property.jpg", "construction-set.jpg", "launcher.jpg",
-)
-
-
 def run(*args):
     subprocess.run(args, check=True)
 
@@ -32,29 +25,25 @@ def verify_binary(path):
 def assets(source, dest):
     archive = zipfile.ZipFile(source) if source.is_file() else None
     try:
-        for name, digest in ART.items():
-            if name.startswith("/") or ".." in Path(name).parts:
-                raise ValueError(name)
+        for name in ASSETS:
+            if name.startswith("work/"):
+                continue
             data = (archive.read(f"{APP}.app/Contents/Resources/{name}") if archive
                     else (source / name).read_bytes())
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError("Unexpected asset: " + name)
-            if name.endswith("/Pictures.bin"):
-                count = struct.unpack_from("<I", data, 4)[0]
-                ids = {struct.unpack_from("<I", data, 8+i*16)[0] for i in range(count)}
-                if ids & {256,257}:
-                    raise ValueError("Remove the two publisher logo layers")
+            check(name, data)
             (dest / name).parent.mkdir(parents=True, exist_ok=True)
             (dest / name).write_bytes(data)
     finally:
         if archive:
             archive.close()
+    pack = manifest(DEV.parent / "work.zip")
+    (dest / "Work.plist").write_bytes(plistlib.dumps(pack))
 
 
 def package():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="Private output directory from build.py")
-    parser.add_argument("--assets", type=Path, default=DEV.parent / "release" / RELEASE)
+    parser.add_argument("--assets", type=Path, default=DEV.parent / "release" / RELEASE, help="Wrapper ZIP or Contents/Resources with the icon, banner and SDL notices")
     parser.add_argument("--sdl2", type=Path, required=True, help="SDL2-compat prefix")
     parser.add_argument("--sdl3", type=Path, required=True, help="SDL3 prefix")
     args = parser.parse_args()
@@ -74,13 +63,9 @@ def package():
     assets(args.assets, res)
     shutil.copyfile(DEV/"LICENSE-macrecomp", res/"Licenses/macrecomp.txt")
     shutil.copyfile(DEV/"Credits.txt", res/"Licenses/Credits.txt")
-    help_dir = res / "work/manual/help"
-    help_dir.mkdir(parents=True)
-    for name in HELP_FILES:
-        shutil.copyfile(DEV / "help" / name, help_dir / name)
     info = dict(CFBundleName=APP, CFBundleDisplayName=APP, CFBundleExecutable=APP,
                 CFBundleIdentifier="de.slsoft.macrecomp.atrain3", CFBundlePackageType="APPL",
-                CFBundleShortVersionString=VERSION, CFBundleVersion="8", CFBundleIconFile="A-Train.icns",
+                CFBundleShortVersionString=VERSION, CFBundleVersion="9", CFBundleIconFile="A-Train.icns",
                 CFBundleDevelopmentRegion="en",
                 CFBundleLocalizations=["en","de","fr","es","ja","zh-Hans","nl","el","it"],
                 NSHighResolutionCapable=True, LSMinimumSystemVersion="11.0",

@@ -32,6 +32,111 @@ static NSString *digest(NSData *data) {
     return s;
 }
 
+// Only the signed manifest determines the download URL and the expected bytes.
+static NSDictionary *work_manifest(void) {
+    NSURL *url=[NSBundle.mainBundle URLForResource:@"Work" withExtension:@"plist"];
+    return [NSDictionary dictionaryWithContentsOfURL:url];
+}
+
+static BOOL has_work_files(NSURL *dir,NSDictionary *manifest) {
+    NSDictionary *files=manifest[@"files"];
+    if(!files.count)return NO;
+    for(NSString *name in files){
+        NSURL *path=[dir URLByAppendingPathComponent:name];
+        struct stat st;
+        if(lstat(path.fileSystemRepresentation,&st)||!S_ISREG(st.st_mode)||
+           st.st_size!=[files[name] longLongValue])return NO;
+    }
+    return YES;
+}
+
+BOOL work_ready(void) {
+    NSDictionary *manifest=work_manifest();
+    NSURL *receipt=at(@"work/.installed");
+    NSString *version=[NSString stringWithContentsOfURL:receipt encoding:NSUTF8StringEncoding error:nil];
+    return [version isEqualToString:manifest[@"sha256"]] && has_work_files(at(@"work"),manifest);
+}
+
+static BOOL install_work(NSURL *archive,NSString **error) {
+    NSDictionary *manifest=work_manifest();
+    NSError *issue=nil;
+    NSData *bytes=[NSData dataWithContentsOfURL:archive options:NSDataReadingMappedIfSafe error:&issue];
+    if(!bytes||bytes.length!=[manifest[@"size"] unsignedLongLongValue]||
+       ![digest(bytes) isEqualToString:manifest[@"sha256"]]){
+        *error=issue.localizedDescription?:@"work.zip does not match this wrapper.";
+        return NO;
+    }
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSURL *stage=at([@".work-" stringByAppendingString:NSUUID.UUID.UUIDString]);
+    if(![fm createDirectoryAtURL:stage withIntermediateDirectories:YES attributes:nil error:&issue]){
+        *error=issue.localizedDescription;
+        return NO;
+    }
+    NSURL *unpacked=[stage URLByAppendingPathComponent:@"work"];
+    NSURL *destination=at(@"work");
+    NSTask *task=[NSTask new];
+    task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/ditto"];
+    task.arguments=@[@"-x",@"-k",archive.path,stage.path];
+    task.standardOutput=task.standardError=NSFileHandle.fileHandleWithNullDevice;
+    BOOL ok=[task launchAndReturnError:&issue];
+    if(ok){
+        [task waitUntilExit];
+        ok=task.terminationStatus==0 && has_work_files(unpacked,manifest);
+    }
+    if(ok){
+        NSURL *receipt=[unpacked URLByAppendingPathComponent:@".installed"];
+        ok=[manifest[@"sha256"] writeToURL:receipt atomically:YES encoding:NSUTF8StringEncoding error:&issue];
+    }
+    if(ok){
+        // Publish the fully extracted directory in one operation. An interrupted
+        // download or unpack must leave the previous installation usable.
+        int flags=[fm fileExistsAtPath:destination.path]?RENAME_SWAP:RENAME_EXCL;
+        ok=renamex_np(unpacked.fileSystemRepresentation,destination.fileSystemRepresentation,flags)==0;
+        if(!ok)issue=[NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
+    }
+    [fm removeItemAtURL:stage error:nil];
+    if(!ok)*error=issue.localizedDescription?:@"Could not unpack work.zip.";
+    return ok;
+}
+
+NSURLSessionDownloadTask *download_work(void (^done)(NSString *error)) {
+    NSURL *url=[NSURL URLWithString:work_manifest()[@"url"]];
+    if(!url){
+        done(@"Missing work.zip manifest.");
+        return nil;
+    }
+    NSURLSessionConfiguration *config=NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    config.timeoutIntervalForRequest=60;
+    config.timeoutIntervalForResource=600;
+    NSURLSession *session=[NSURLSession sessionWithConfiguration:config];
+    NSURLSessionDownloadTask *task=[session downloadTaskWithURL:url
+        completionHandler:^(NSURL *file,NSURLResponse *response,NSError *issue){
+            NSString *error=issue.localizedDescription;
+            if(!error){
+                NSInteger status=[(NSHTTPURLResponse *)response statusCode];
+                if(status!=200)error=[NSString stringWithFormat:@"GitHub HTTP %ld",(long)status];
+                else if(!install_work(file,&error)&&work_ready())error=nil;
+            }
+            done(error);
+        }];
+    [task resume];
+    [session finishTasksAndInvalidate];
+    return task;
+}
+
+static BOOL ensure_work(NSString **error) {
+    if(work_ready())return YES;
+    dispatch_semaphore_t finished=dispatch_semaphore_create(0);
+    __block NSString *failure=nil;
+    download_work(^(NSString *message){
+        failure=message;
+        dispatch_semaphore_signal(finished);
+    });
+    dispatch_semaphore_wait(finished,DISPATCH_TIME_FOREVER);
+    *error=failure;
+    return failure==nil;
+}
+
 // Read only one named member through a pipe. Never extract paths from a ZIP.
 // Cap the output even for duplicate entries and do not prompt for passwords.
 static NSData *member(NSURL *zip,NSString *name,NSUInteger maximum) {
@@ -273,12 +378,25 @@ void wrapper_start(int argc,char **argv,int editor) {
              [support URLByAppendingPathComponent:@"A-Train III" isDirectory:YES];
         NSString *cmd=argc>1?@(argv[1]):@"";
         NSString *error=nil;
+        if([cmd isEqual:@"--install-work"]) {
+            if(argc!=3){fprintf(stderr,"Usage: --install-work <work.zip>\n");exit(2);}
+            NSURL *source=[NSURL fileURLWithPath:@(argv[2])].absoluteURL;
+            if(!install_work(source,&error)){fprintf(stderr,"%s\n",error.UTF8String);exit(2);}
+            puts("Installed work.zip.");
+            exit(0);
+        }
+        BOOL launcher=!editor && (!cmd.length || [cmd hasPrefix:@"-psn_"] || [cmd isEqual:@"--setup"]);
+        if(!launcher && !ensure_work(&error)){
+            fprintf(stderr,"work.zip: %s\n",error.UTF8String);
+            exit(2);
+        }
+        if([cmd isEqual:@"--download-work"]){puts("work.zip ready.");exit(0);}
         if([cmd isEqual:@"--import"]) {
             if(argc!=3){fprintf(stderr,"Usage: --import <a-train.zip or disk directory>\n");exit(2);}
             NSURL *source=[NSURL fileURLWithPath:@(argv[2])].absoluteURL;
             if(!import_disks(source,&error)) {fprintf(stderr,"%s\n",error.UTF8String);exit(2);}
         }
-        if(!editor && (!cmd.length || [cmd hasPrefix:@"-psn_"] || [cmd isEqual:@"--setup"])) {
+        if(launcher) {
             int choice=show_launcher();
             if(!choice)exit(0);
             NSURL *bin=NSBundle.mainBundle.executableURL;
@@ -287,6 +405,9 @@ void wrapper_start(int argc,char **argv,int editor) {
             perror("Launch");exit(2);
         }
         if(!prepare(&error)) {fprintf(stderr,"%s\n",error.UTF8String);exit(2);}
+        // The native runtime reads work/ relative to the application data root.
+        // Imported Macintosh files continue to use absolute GameData paths.
+        if(chdir(root.fileSystemRepresentation)){perror("Application Support");exit(2);}
         if([cmd isEqual:@"--check"] || [cmd isEqual:@"--import"]) {
             puts("3 verified disks, 4 resource forks, 22 CODE resources, 7 editor maps ready.");
             exit(0);

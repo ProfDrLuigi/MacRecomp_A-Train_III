@@ -2671,10 +2671,42 @@ static void track_guide_frame(uint32_t *frame,Rect map,const uint32_t colors[16]
     mr_track_guide=guide;
     restore_guide(frame,map,colors,left,top,right,bottom);
 }
-void mr_map_frame(const uint32_t *composed,uint32_t *frame){
+// Read the indexed backing directly where a map pixel exists. The
+// desktop remains the source for borders and gaps in a partial repaint.
+static void compose_map_region(const uint32_t *desktop,uint32_t *frame,Rect region,Rect content,
+                               const uint32_t colors[16]){
+    size_t bytes=(size_t)(region.right-region.left)*sizeof *frame;
+    for(int y=region.top;y<region.bottom;y++){
+        size_t pos=(size_t)y*QD_W;
+        if(y<content.top||y>=content.bottom){
+            memcpy(frame+pos+region.left,desktop+pos+region.left,bytes);
+            continue;
+        }
+        memcpy(frame+pos+region.left,desktop+pos+region.left,(size_t)(content.left-region.left)*sizeof *frame);
+        size_t backing=(size_t)y*QD_MAX_W;
+        for(int x=content.left;x<content.right;x++){
+            size_t i=backing+x;
+            frame[pos+x]=map_valid[i]?colors[map_pixels[i]&15]:desktop[pos+x];
+        }
+        memcpy(frame+pos+content.right,desktop+pos+content.right,(size_t)(region.right-content.right)*sizeof *frame);
+    }
+}
+void mr_map_frame(const uint32_t *composed,uint32_t *frame,const Rect *region){
     mr_track_guide.count=0;mr_map_outline.valid=0;
-    memcpy(frame,composed,(size_t)QD_W*QD_H*sizeof *frame);
-    int map=map_window_index();if(map<0||!color_device)return;
+    int map=map_window_index();
+    Rect bounds;
+    int direct=region&&map>=0&&color_device&&mr_houses_enabled&&mr_game_content_bounds(&bounds,NULL)&&
+               rect_sect(&bounds,&g_win_bounds[map],&bounds)&&rect_sect(&bounds,region,&bounds);
+    if(region&&!direct){
+        // Only the visible map is sampled by the renderer. Preserve the
+        // desktop pixels at unpainted locations in this rectangle.
+        size_t bytes=(size_t)(region->right-region->left)*sizeof *frame;
+        for(int y=region->top;y<region->bottom;y++){
+            size_t pos=(size_t)y*QD_W+region->left;
+            memcpy(frame+pos,composed+pos,bytes);
+        }
+    }else if(!region)memcpy(frame,composed,(size_t)QD_W*QD_H*sizeof *frame);
+    if(map<0||!color_device)return;
     Rect content=g_win_bounds[map];
     uint32_t colors[16];
     for(unsigned i=0;i<16;i++){
@@ -2682,14 +2714,15 @@ void mr_map_frame(const uint32_t *composed,uint32_t *frame){
         colors[i]=0xff000000u|(m68k_r8(rgb+2)<<16)|(m68k_r8(rgb+4)<<8)|m68k_r8(rgb+6);
     }
     if(mr_houses_enabled)mr_houses_palette(colors);
+    if(direct)compose_map_region(composed,frame,*region,bounds,colors);
     track_guide_frame(frame,content,colors);
+    if(direct)return;
     if(mr_houses_enabled){
         // A partial desktop repaint can leave stale colours behind after
         // scrolling. Compare the artwork with the same indexed backing
         // that supplied its addresses, including rows outside windows.
         // Modern tool outlines and panels are composited separately.
-        Rect bounds;
-        if(mr_game_content_bounds(&bounds,NULL))
+        if(mr_game_content_bounds(&bounds,NULL)&&(!region||rect_sect(&bounds,region,&bounds)))
             restore_guide(frame,content,colors,bounds.left,bounds.top,bounds.right,bounds.bottom);
         return;
     }
@@ -2711,17 +2744,19 @@ void mr_map_frame(const uint32_t *composed,uint32_t *frame){
         }
     }
 }
-void mr_interpolate_train_frame(uint32_t *frame,uint32_t now){
+void mr_interpolate_train_frame(uint32_t *frame,double sample,const Rect *region){
     if(!color_device||(!mr_train_motion_enabled&&!mr_houses_enabled))return;
     Rect area;if(!mr_game_map_bounds(&area))return;
     Rect content,status;
     if(mr_game_content_bounds(&content,&status)){area.right=content.right;area.bottom=content.bottom;}
+    Rect screen={0,0,QD_H,QD_W};
+    if(!rect_sect(&area,region?region:&screen,&area))return;
     uint32_t palette[16];
     for(unsigned i=0;i<16;i++){
         uint32_t rgb=color_table+8+i*8;
         palette[i]=0xff000000u|(m68k_r8(rgb+2)<<16)|(m68k_r8(rgb+4)<<8)|m68k_r8(rgb+6);
     }
-    mr_train_motion_apply(frame,palette,area,now);
+    mr_train_motion_apply(frame,palette,area,sample);
 }
 typedef struct { uint32_t owner; int baseline,foreground,length; char text[256]; } ToolbarText;
 static ToolbarText toolbar_text[32];

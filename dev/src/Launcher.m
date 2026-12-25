@@ -1,5 +1,7 @@
 #import <AppKit/AppKit.h>
 #include "MediaIndex.h"
+extern BOOL work_ready(void);
+extern NSURLSessionDownloadTask *download_work(void (^done)(NSString *error));
 extern BOOL disks_ready(NSString **error);
 extern BOOL import_disks(NSURL *url,NSString **error);
 
@@ -25,6 +27,11 @@ extern BOOL import_disks(NSURL *url,NSString **error);
 @property NSView *missingFiles, *importedFiles;
 @property NSButton *play,*editor,*choose;
 @property BOOL de;
+@property NSURLSessionDownloadTask *download;
+@property NSView *setup;
+@property NSTextField *message;
+@property NSProgressIndicator *progress;
+@property NSButton *retry;
 @end
 
 @implementation ATLauncher
@@ -42,7 +49,33 @@ extern BOOL import_disks(NSURL *url,NSString **error);
     [self.window.contentView addSubview:button];
     return button;
 }
+- (void)startDownload:(id)sender {
+    self.retry.hidden=YES;
+    self.progress.hidden=NO;
+    [self.progress startAnimation:nil];
+    self.message.stringValue=[self text:@"Downloading graphics, music and guides from GitHub…"
+                                     de:@"Grafik, Musik und Handbücher werden von GitHub geladen …"];
+    self.download=download_work(^(NSString *error){
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.download=nil;
+            [self.progress stopAnimation:nil];
+            self.progress.hidden=YES;
+            if(!error){
+                [self refresh];
+                return;
+            }
+            self.message.stringValue=[self text:@"Could not install work.zip. Check your connection and try again."
+                                             de:@"work.zip konnte nicht installiert werden. Prüfe die Verbindung und versuche es erneut."];
+            self.message.toolTip=error;
+            self.retry.hidden=NO;
+        });
+    });
+}
+
 - (void)refresh {
+    self.setup.hidden=YES;
+    self.status.hidden=NO;
+    self.choose.hidden=self.play.hidden=self.editor.hidden=NO;
     NSString *error=nil;
     BOOL ready=disks_ready(&error);
     self.play.enabled=self.editor.enabled=ready;
@@ -118,7 +151,10 @@ extern BOOL import_disks(NSURL *url,NSString **error);
                             size:13 weight:NSFontWeightMedium view:self.importedFiles];
     files.font=[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium];
 }
-- (void)windowWillClose:(NSNotification *)note { [NSApp stopModalWithCode:0]; }
+- (void)windowWillClose:(NSNotification *)note {
+    [self.download cancel];
+    [NSApp stopModalWithCode:0];
+}
 - (int)run {
     self.de=[NSLocale.preferredLanguages.firstObject hasPrefix:@"de"];
     self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,640,390)
@@ -142,7 +178,24 @@ extern BOOL import_disks(NSURL *url,NSString **error);
     self.choose=[self button:[self text:@"Import files…" de:@"Dateien importieren…"] x:22 w:184 action:@selector(selectMedia:)];
     self.editor=[self button:@"Construction Set" x:324 w:161 action:@selector(start:)];
     self.play=[self button:[self text:@"Play" de:@"Spielen"] x:490 w:127 action:@selector(start:)];
-    [self refresh];
+    self.setup=[[NSView alloc] initWithFrame:NSMakeRect(0,0,640,254)];
+    [body addSubview:self.setup];
+    [self label:[self text:@"Preparing A-Train III" de:@"A-Train III wird vorbereitet"]
+           frame:NSMakeRect(26,184,588,34) size:20 weight:NSFontWeightSemibold view:self.setup];
+    self.message=[self label:@"" frame:NSMakeRect(26,107,588,65) size:15 weight:NSFontWeightRegular view:self.setup];
+    self.progress=[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(26,87,588,18)];
+    self.progress.indeterminate=YES;
+    [self.setup addSubview:self.progress];
+    self.retry=[NSButton buttonWithTitle:[self text:@"Try again" de:@"Erneut versuchen"]
+                                  target:self action:@selector(startDownload:)];
+    self.retry.frame=NSMakeRect(20,21,195,34);
+    self.retry.hidden=YES;
+    [self.setup addSubview:self.retry];
+    if(work_ready()) [self refresh];
+    else{
+        self.status.hidden=self.choose.hidden=self.play.hidden=self.editor.hidden=YES;
+        [self startDownload:nil];
+    }
     [self.window center];
     [self.window layoutIfNeeded];
     NSString *snapshot=NSProcessInfo.processInfo.environment[@"ATRAIN_LAUNCHER_PREVIEW"];

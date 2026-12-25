@@ -54,7 +54,7 @@ void mr_train_motion_begin_call(MRTrainDrawCall *call,uint32_t addr,uint32_t cal
 void mr_train_motion_end_call(const MRTrainDrawCall *call);
 void mr_train_motion_copy(uint32_t base,Rect source,Rect global_dest,Rect clip,
                           const uint8_t *map_pixels,const uint8_t *map_valid,int direct);
-void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,uint32_t now);
+void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,double sample);
 const uint32_t *mr_train_motion_preview(const uint32_t *frame);
 struct SDL_Renderer;
 struct SDL_Rect;

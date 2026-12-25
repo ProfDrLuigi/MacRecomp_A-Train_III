@@ -9,10 +9,14 @@ import plistlib
 import subprocess
 import tempfile
 import zipfile
+import sys
 
 DEV = Path(__file__).resolve().parents[1]
 MEDIA = json.loads((DEV / "media.json").read_text())
-ASSETS = json.loads((DEV / "assets.json").read_text())
+sys.path.insert(0, str(DEV))
+from work_pack import ASSETS, manifest, WORK
+PACK = DEV.parent / "work.zip"
+BUNDLED = {name: h for name, h in ASSETS.items() if not name.startswith("work/")}
 BINARIES = {
     "MacOS/A-Train III", "MacOS/A-Train Construction Set",
     "Frameworks/libSDL2-2.0.0.dylib", "Frameworks/libSDL3.dylib",
@@ -21,23 +25,13 @@ DOCS = {
     "Licenses/macrecomp.txt": "LICENSE-macrecomp",
     "Licenses/Credits.txt": "Credits.txt",
 }
-DOCS.update({
-    f"work/manual/help/{name}": f"help/{name}"
-    for name in (
-        "index.html", "construction-set.html", "guide-data.js", "guide-reader.js",
-        "day.jpg", "ride-along.jpg", "satellite.jpg", "freight.jpg", "stocks.jpg",
-        "night.jpg", "property.jpg", "construction-set.jpg", "launcher.jpg",
-    )
-})
-
-
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
 def unpack(release, tmp):
     files = BINARIES | {"Info.plist", "_CodeSignature/CodeResources"}
-    files.update("Resources/" + name for name in [*ASSETS, *DOCS])
+    files.update("Resources/" + name for name in [*BUNDLED, *DOCS, "Work.plist"])
     with zipfile.ZipFile(release) as z:
         assert sorted(z.namelist()) == sorted("A-Train III.app/Contents/" + n for n in files)
         assert z.testzip() is None
@@ -46,8 +40,8 @@ def unpack(release, tmp):
     root = app / "Contents"
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     info = plistlib.loads((root / "Info.plist").read_bytes())
-    assert info["CFBundleShortVersionString"] == "1.0.6"
-    assert info["CFBundleVersion"] == "8"
+    assert info["CFBundleShortVersionString"] == "1.0.7"
+    assert info["CFBundleVersion"] == "9"
     assert info["CFBundleLocalizations"] == ["en","de","fr","es","ja","zh-Hans","nl","el","it"]
     assert info["LSMinimumSystemVersion"] == "11.0"
     assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
@@ -61,7 +55,10 @@ def unpack(release, tmp):
             libs = subprocess.check_output(["otool", "-arch", arch, "-L", f], text=True)
             for link in libs.splitlines()[1:]:
                 assert link.strip().startswith(("/System/", "/usr/lib/", "@executable_path/", "@loader_path/")), link
-    for name, digest in ASSETS.items():
+    signed = plistlib.loads((root / "Resources" / "Work.plist").read_bytes())
+    assert signed == manifest(PACK)
+    assert not (root / "Resources" / "work").exists()
+    for name, digest in BUNDLED.items():
         assert sha((root / "Resources" / name).read_bytes()) == digest, name
     for name, original in DOCS.items():
         assert (root / "Resources" / name).read_bytes() == (DEV / original).read_bytes()
@@ -104,6 +101,19 @@ def verify_import(root, media, tmp, arch=None):
             for cmd in "--check", "--play":
                 run(exe, cmd, error=name)
 
+    assert not cache.exists()
+    wrong = tmp / "wrong-work.zip"
+    wrong.write_bytes(b"not the project archive")
+    run(game, "--install-work", wrong, error="work.zip")
+    assert not cache.exists()
+    run(game, "--install-work", PACK)
+    assert not (cache / "Disks").exists()
+    assert not (cache / "GameData").exists()
+    assert not list(cache.glob(".work-*"))
+    with zipfile.ZipFile(PACK) as pack:
+        for name in WORK:
+            assert (cache / name).read_bytes() == pack.read(name)
+            assert sha(pack.read(name)) not in original
     blocked("BW.dsk")
     (folder / "Color.dsk").write_bytes(images["Color.dsk"])
     run(game, "--import", folder / "Color.dsk", error="BW.dsk")
@@ -119,11 +129,13 @@ def verify_import(root, media, tmp, arch=None):
     bad = tmp / "wrong.zip"
     bad.write_bytes(b"invalid archive")
     run(game, "--import", bad, error="BW.dsk")
-    assert not cache.exists()
+    assert not (cache / "Disks").exists()
     print("Missing, single, modified and invalid inputs refused before launch OK")
 
     run(game, "--import", media)
     run(editor, "--check")
+    run(game, "--install-work", wrong, error="work.zip")
+    run(game, "--check")
     assert all((cache / "Manuals" / name).read_bytes() == data for name, data in manuals.items())
     print(f"{len(manuals)} optional original manuals imported into local data")
     report = run(game, "--verify-color")
@@ -161,6 +173,11 @@ def verify_import(root, media, tmp, arch=None):
     (folder / "ConstructionSet.dsk").write_bytes(images["BW.dsk"])
     run(game, "--import", folder, error="ConstructionSet.dsk")
     run(editor, "--check")
+    missing = cache / "work/fonts/NotoSans-Regular.ttf"
+    missing.unlink()
+    run(game, "--install-work", PACK)
+    assert sha(missing.read_bytes()) == ASSETS["work/fonts/NotoSans-Regular.ttf"]
+    assert sorted(p.name for p in disks.iterdir()) == sorted(MEDIA)
     for path in generated:
         path.write_bytes(b"corrupted")
     run(game, "--check")

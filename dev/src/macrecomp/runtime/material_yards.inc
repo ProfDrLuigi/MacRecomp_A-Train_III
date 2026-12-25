@@ -33,6 +33,18 @@ static int yard_tile(unsigned raw){
 static int ground_or_trees(unsigned raw){
     return raw<=1||(raw>=192&&raw<202);
 }
+// A residential lot is repainted by QuickDraw in its own area. The
+// exception is a neighbouring rail end, whose buffer needs a new inset.
+static int local_growth(const uint8_t *map,int cell,unsigned old,unsigned raw){
+    if(raw<160||raw>=176)return 0;
+    if(old>=160&&old<176)return 1;
+    if(old>1)return 0;
+    for(int dir=0;dir<8;dir++){
+        int other=mr_next_cell(cell,dir);
+        if(other>=0&&(mr_track_ports(mr_track_raw(map,other))&(1u<<(dir^4))))return 0;
+    }
+    return 1;
+}
 void mr_storage_update(const uint8_t *map){
     if(!map||!memcmp(last_land,map,sizeof last_land))return;
     // Residential growth repaints a single lot. A load transfer keeps
@@ -41,7 +53,7 @@ void mr_storage_update(const uint8_t *map){
         unsigned old=mr_track_raw(last_land,cell),raw=mr_track_raw(map,cell);
         if(old==raw)continue;
         if(ground_or_trees(old)&&ground_or_trees(raw))continue;
-        if(!old&&raw>=160&&raw<176)continue;
+        if(local_growth(map,cell,old,raw))continue;
         if(yard_tile(old)&&yard_tile(raw))continue;
         invalidate_terrain();
         break;

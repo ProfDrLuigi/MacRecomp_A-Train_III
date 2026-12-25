@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <CommonCrypto/CommonDigest.h>
-#include <mach-o/dyld.h>
 #include <limits.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -191,24 +190,6 @@ static int resolve_static_module(uint32_t addr) {
     return 0;
 }
 
-static int enter_bundle_resources(void) {
-    char executable[PATH_MAX],resolved[PATH_MAX];
-    uint32_t size=sizeof executable;
-    if(_NSGetExecutablePath(executable,&size)||!realpath(executable,resolved))return 0;
-    char *end=strrchr(resolved,'/');
-    if(!end)return 0;
-    *end=0;
-    const char suffix[]="/Contents/MacOS";
-    size_t n=strlen(resolved);
-    if(n<sizeof suffix-1||strcmp(resolved+n-(sizeof suffix-1),suffix))return 0;
-    char *macos=strrchr(resolved,'/');
-    *macos=0;
-    if(strlen(resolved)+sizeof "/Resources">sizeof resolved)fail("bundle path");
-    strcat(resolved,"/Resources");
-    if(chdir(resolved))fail("bundle resources");
-    return 1;
-}
-
 #ifdef AT_BUILD_DRIVER
 #define game_path(x) (x)
 #else
@@ -223,7 +204,11 @@ int main(int argc,char **argv) {
     wrapper_start(argc,argv,0);
 #endif
 #endif
-    int bundle=enter_bundle_resources();
+#ifdef AT_BUILD_DRIVER
+    int bundle=0;
+#else
+    int bundle=1;
+#endif
     if (argc>1 && strcmp(argv[1],"--verify-color")==0) {
         install_resource_fork(game_path("work/atrain-color/forks/0.rsrc"),2,1);
         printf("Native color PICT decoder: %u pictures, %llu pixels\n",verified_pictures,(unsigned long long)verified_pixels);

@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.6 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.6/A-Train-III-macOS-universal-1.0.6.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.7 Universal wrapper](https://raw.githubusercontent.com/ProfDrLuigi/MacRecomp_A-Train_III/main/release/A-Train-III-macOS-universal-1.0.7.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -22,8 +22,9 @@ Build a railway, watch a city grow around it, then ride the evening train home. 
 ## Getting started
 
 1. Unzip the **wrapper** above, move **A-Train III.app** to Applications and open it. This build is ad hoc signed. Apple has not notarized it.
-2. Click **Import files…** and choose your Macintosh **`a-train.zip`** directly. If you have already extracted it, select the folder containing the three disk images.
-3. When you see **All three disks verified**, choose **Play** or **Construction Set**. You can also open the editor later from the game's **File** menu.
+2. On first launch, connect to the internet. The launcher downloads [work.zip](work.zip) from this repository, verifies its SHA-256 checksum and installs the modern artwork, music, font and illustrated guides in `~/Library/Application Support/A-Train III/work/`. If the connection drops, click **Try again**.
+3. When the download finishes, the launcher checks for your three Macintosh disks. If you have already imported them, go straight to **Play** or **Construction Set**. Otherwise click **Import files…** and select your Macintosh **`a-train.zip`** or the folder containing all three disk images.
+4. Once the launcher shows **All three disks verified**, both programs work offline. You can open the editor later from the game's **File** menu.
 
 <p align="center">
   <img src="screenshots/launcher.png" width="640" alt="The native launcher after a successful disk import, with Play and Construction Set enabled">
@@ -42,6 +43,12 @@ Search Google for **`a-train.zip`** or look for **A-Train** at **Macintosh Repos
 **All three disks are required** for both launch options. The extra `Editor.dsk` in the archive is a separate editor and is ignored. The wrapper checks the contents of each disk against [known SHA-256 values](dev/media.json). It keeps the three verified images and reconstructs the resources locally in `~/Library/Application Support/A-Train III/`. After import you can play offline. Save your own maps outside the generated `GameData` folder.
 
 ## What's new in A-Train III for macOS
+
+### New in 1.0.7
+
+- **Smaller wrapper** · The app downloads the 81.7 MiB project pack once. Its verified contents stay in Application Support alongside your separate disk import.
+- **Map rendering** · Smoother diagonals on storage yards and other terrain, with finer masking at the edges of buildings, trees and scenery as trains pass.
+- **Train motion** · Smoother transitions between track cells and more consistent timing when a display callback arrives late.
 
 ### New in 1.0.6
 
@@ -189,7 +196,7 @@ Menus, toolbar labels and tooltips, dialogs and reports use the selected languag
 
 The Help menu opens illustrated, searchable HTML handbooks for the [game](dev/help/index.html) and the [Construction Set](dev/help/construction-set.html), written for this project in all nine supported languages. They explain the railway, timetable, freight, economy, controls, modern rendering, map editing and scenario settings. Browse by topic, search the full guide, navigate back and forward, or change language in the handbook itself. Zoom with the **− / 100% / +** controls or **⌘−**, **⌘+** and **⌘0**.
 
-When the verified Macintosh ZIP also contains the original PDF manuals and addenda, import copies them into your local Application Support folder. Open them from Help. Existing locally prepared OCR readers can also be opened from Help. The downloadable wrapper includes the newly written guides and screenshots, with the original manual files and OCR content kept in the user's own local data.
+When the verified Macintosh ZIP also contains the original PDF manuals and addenda, import copies them into your local Application Support folder. Open them from Help. Existing locally prepared OCR readers can also be opened from Help. The first-run download includes the newly written guides and screenshots. Original manual files and OCR content stay in the user’s own local data.
 
 ## How it works
 

@@ -8,8 +8,10 @@ static unsigned scatter(unsigned v){
 
 // 40% steady on, 40% steady off, 20% changing at independent real-time
 // intervals. Half the changing rooms start lit, giving 50% on average.
-static int window_light(unsigned salt,unsigned cell,unsigned night,uint64_t elapsed){
-    unsigned key=scatter(salt+cell*0x9e3779b9u+night*0x81285eabu);
+static unsigned window_key(unsigned salt,unsigned cell,unsigned night){
+    return scatter(salt+cell*0x9e3779b9u+night*0x81285eabu);
+}
+static int window_light(unsigned key,uint64_t elapsed){
     unsigned group=key%10;
     if(group<4)return 255;
     if(group>=6)return 0;

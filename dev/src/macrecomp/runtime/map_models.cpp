@@ -25,7 +25,8 @@ template<size_t N> static bool begin_frame(uint8_t (&pixels)[N][N][4]){
         bitmap=CGBitmapContextCreate(pixels,N,N,8,4*N,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
         CGColorSpaceRelease(space);
         if(!bitmap)return false;
-        CGContextTranslateCTM(bitmap,0,N);CGContextScaleCTM(bitmap,8,-8);
+        const int scale=N==128?4:8;
+        CGContextTranslateCTM(bitmap,0,N);CGContextScaleCTM(bitmap,scale,-scale);
     }
     ctx=bitmap;
     memset(pixels,0,sizeof pixels);
@@ -35,14 +36,21 @@ template<size_t N> static bool begin_frame(uint8_t (&pixels)[N][N][4]){
 static bool begin_frame(){return begin_frame(surface);}
 #include "car_model.hpp"
 }
-extern "C" const unsigned char *mr_render_car(unsigned tile,const MRRailPose *pose){
-    if(!begin_frame())return nullptr;
+template<size_t N> static const unsigned char *draw_car(uint8_t (&pixels)[N][N][4],unsigned tile,const MRRailPose *pose){
+    if(!begin_frame(pixels))return nullptr;
     auto g=*pose;
     CGContextTranslateCTM(ctx,g.x,g.y);
     CGContextScaleCTM(ctx,1,g.z);
     car_model(tile,(tile-298)/12,{0,0},{g.ux,g.uy/g.z},{g.vx,g.vy/g.z});
     CGContextRestoreGState(ctx);
-    return surface[0][0];
+    return pixels[0][0];
+}
+extern "C" const unsigned char *mr_render_car(unsigned tile,const MRRailPose *pose){
+    return draw_car(surface,tile,pose);
+}
+extern "C" const unsigned char *mr_render_car_small(unsigned tile,const MRRailPose *pose){
+    static thread_local uint8_t pixels[128][128][4];
+    return draw_car(pixels,tile,pose);
 }
 
 // Coordinates are in the tower sprite, with eight units of headroom

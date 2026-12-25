@@ -3,6 +3,7 @@
 #include "macrecomp/m68k.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 
 // SONG resources 0–15 are named in the original game resource catalog.
 // The additional carol is played as part of the Christmas music sequence.
@@ -12,11 +13,15 @@ static const char *const tracks[] = {
     "Jingle Bells", "Spring", "Summer", "Title_Screen", "Up_Beat",
     "You_Win", "Winter", "You_Loose", "Silent Night"
 };
-enum { DECK=2, JINGLE=8, SILENT=16, SONG_COUNT=17 };
+enum { DECK=2, FALL=4, JINGLE=8, SPRING=9, SUMMER=10, WINTER=14, SILENT=16, SONG_COUNT=17 };
 static uint32_t driver;
 static int modern=1, active_song=-1, loop_mode, call_original;
 static int guest_paused, game_paused, native_song;
 static AVAudioPlayer *player;
+static AVAudioPlayer *prepared[SONG_COUNT];
+static NSLock *readyLock;
+static dispatch_queue_t playbackQueue;
+static atomic_int pendingPlayback;
 static int playlist[3], track_count, next_track;
 
 int mr_music_modern(void) { return modern; }
@@ -25,12 +30,18 @@ static int trace_music(void) {
     return getenv("MR_MUSIC_TRACE") != NULL;
 }
 
+// Keep AVFoundation setup and teardown out of the game event loop. The
+// guest can poll its music status in the middle of a moving train frame.
+static void release_player(void) {
+    AVAudioPlayer *old=player;
+    player=nil;
+    if(old)dispatch_async(playbackQueue, ^{ [old stop]; });
+}
+
 static void stop_native(void) {
-    if(player) {
-        if(trace_music())fprintf(stderr,"[music] stop at %.2f seconds\n",player.currentTime);
-        [player stop];
-        player=nil;
-    }
+    if(player && !pendingPlayback && trace_music())
+        fprintf(stderr,"[music] stop at %.2f seconds\n",player.currentTime);
+    release_player();
     native_song=0;
     track_count=next_track=0;
 }
@@ -41,36 +52,89 @@ static int playing_paused(void) {
 
 static void update_pause(void) {
     if(!player)return;
-    if(playing_paused())[player pause];
-    else if(player.currentTime < player.duration && !player.isPlaying)[player play];
+    const int pause=playing_paused();
+    AVAudioPlayer *current=player;
+    pendingPlayback++;
+    dispatch_async(playbackQueue, ^{
+        if(pause)[current pause];
+        else if(current.currentTime<current.duration && !current.isPlaying)[current play];
+        pendingPlayback--;
+    });
 }
 
-static int start_track(int song) {
+static AVAudioPlayer *prepare_track(int song) {
     @autoreleasepool {
-        if(song<0 || song>=SONG_COUNT)return 0;
         NSString *file=[NSString stringWithFormat:@"work/music/%s.m4a",tracks[song]];
         NSURL *url=[NSURL fileURLWithPath:file];
         NSError *error=nil;
-        player=[[AVAudioPlayer alloc] initWithContentsOfURL:url error:&error];
-        if(!player) {
+        AVAudioPlayer *audio=[[AVAudioPlayer alloc] initWithContentsOfURL:url error:&error];
+        if(!audio) {
             fprintf(stderr,"Music: %s: %s\n",tracks[song],error.localizedDescription.UTF8String);
-            return 0;
+            return nil;
         }
         // Silent, real playback for automated hidden-window tests.
-        player.volume=getenv("MR_TEST_HIDDEN_WINDOW")?0.0f:1.0f;
-        player.numberOfLoops=0;
-        if(![player prepareToPlay] || (!playing_paused() && ![player play])) {
-            fprintf(stderr,"Music: playback failed for %s\n",tracks[song]);
-            player=nil;
-            return 0;
-        }
-        if(trace_music())fprintf(stderr,"[music] modern song=%d %s duration=%.3f playing=%d\n",
-                                song,tracks[song],player.duration,player.isPlaying);
-        return 1;
+        audio.volume=getenv("MR_TEST_HIDDEN_WINDOW")?0.0f:1.0f;
+        audio.numberOfLoops=0;
+        return [audio prepareToPlay]?audio:nil;
     }
 }
 
+static void prepare_game_music(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        readyLock=[NSLock new];
+        playbackQueue=dispatch_queue_create("atrain.music.playback",DISPATCH_QUEUE_SERIAL);
+        // The game selects the first seasonal track as soon as the intro
+        // ends. Prepare the candidates while the opening music is playing.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
+            const int sequence[]={SPRING,SUMMER,FALL,WINTER,DECK,JINGLE,SILENT};
+            for(unsigned k=0;k<sizeof sequence/sizeof sequence[0];k++){
+                int song=sequence[k];
+                AVAudioPlayer *audio=prepare_track(song);
+                [readyLock lock];
+                prepared[song]=audio;
+                [readyLock unlock];
+            }
+        });
+    });
+}
+
+static int play_track(AVAudioPlayer *audio,int song,int paused) {
+    if(!paused && ![audio play]) {
+        fprintf(stderr,"Music: playback failed for %s\n",tracks[song]);
+        return 0;
+    }
+    if(trace_music())fprintf(stderr,"[music] modern song=%d %s duration=%.3f playing=%d\n",
+                            song,tracks[song],audio.duration,audio.isPlaying);
+    return 1;
+}
+
+static int start_track(int song) {
+    if(song<0 || song>=SONG_COUNT)return 0;
+    [readyLock lock];
+    player=prepared[song];
+    prepared[song]=nil;
+    [readyLock unlock];
+    int paused=playing_paused();
+    if(player) {
+        AVAudioPlayer *next=player;
+        pendingPlayback++;
+        dispatch_async(playbackQueue, ^{
+            play_track(next,song,paused);
+            pendingPlayback--;
+        });
+        return 1;
+    }
+    // A request outside the seasonal playlist can still fall back to
+    // the original driver if its local audio file cannot be opened.
+    player=prepare_track(song);
+    if(player && play_track(player,song,paused))return 1;
+    release_player();
+    return 0;
+}
+
 static int begin_native(int song) {
+    prepare_game_music();
     stop_native();
     playlist[0]=song;
     track_count=1;
@@ -89,9 +153,9 @@ static int begin_native(int song) {
 }
 
 void mr_music_pump(void) {
-    if(!player || playing_paused() || player.isPlaying)return;
+    if(!player || playing_paused() || pendingPlayback || player.isPlaying)return;
     if(trace_music())fprintf(stderr,"[music] finished %s\n",tracks[playlist[next_track-1]]);
-    player=nil;
+    release_player();
     if(next_track<track_count) {
         if(start_track(playlist[next_track++]))return;
     } else if(loop_mode && track_count) {

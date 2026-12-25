@@ -29,6 +29,8 @@ with (out/'display.plist').open('wb') as file:
 with (out/'editor-display.plist').open('wb') as file:
     plistlib.dump(dict(Width=960,Height=720,Zoom=1,SmoothZoom=False,Fullscreen=False,
                        Language=0,ToolbarX=0,ToolbarY=-1,GameSpeed=0,SmoothTrains=False,ModernHouses=False),file)
+pack=Path(__file__).resolve().parents[2]/'work.zip'
+subprocess.run([*prefix,game,'--install-work',pack],env=env,check=True)
 subprocess.run([*prefix,game,'--import',args.media.resolve()],env=env,check=True)
 def run(app,name,seconds,capture=True,**actions):
     # Give the Intel slice more time, including when both this Python

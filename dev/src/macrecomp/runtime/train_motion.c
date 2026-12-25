@@ -19,7 +19,7 @@
 enum { W=QD_MAX_W,H=QD_MAX_H,PIXELS=W*H,MAX_EVENT_CARS=128,TRAINS=128,CARS=3,MAX_ANIMATIONS=TRAINS*CARS };
 typedef struct {
     uint32_t *key;
-    uint16_t *cell,*background_depth,*background_sprite;
+    uint16_t *cell,*background_depth,*background_sprite,*edge_depth;
     uint8_t *background,*foreground;
 } Layer;
 typedef struct { uint32_t key; uint16_t cell; unsigned pixels; } Car;
@@ -35,6 +35,7 @@ typedef struct {
     int arrival_load;
     uint32_t rest_ms;
     int stopped_frame;
+    double entry_rate;
     MotionPoint path[MAX_PATH_POINTS];
 } Animation;
 typedef struct {
@@ -93,7 +94,7 @@ static uint32_t *preview;
 typedef struct { SDL_Texture *texture; int width,height; } TrainTexture;
 static TrainTexture train_textures[TRAINS][CARS];
 // Keep one transparent pixel between patches for the linear sampler.
-enum { BEND_SIZE=256, BEND_PITCH=BEND_SIZE+2, BEND_COLS=8 };
+enum { BEND_COLS=8 };
 typedef struct {
     const Draw *car;
     SDL_Rect src;
@@ -102,7 +103,7 @@ typedef struct {
 static BendPatch bends[MAX_ANIMATIONS];
 static SDL_Texture *bend_atlas;
 static uint32_t *bend_pixels;
-static int bend_width,bend_height;
+static int bend_width,bend_height,bend_size;
 static unsigned opaque_count[432],art_slots[432];
 static double body_x[432],body_y[432];
 static uint8_t sprite_raster[432][512],sprite_heights[432];
@@ -217,15 +218,16 @@ static int allocate_layer(Layer *layer){
     layer->key=calloc(PIXELS,sizeof *layer->key);
     layer->cell=calloc(PIXELS,sizeof *layer->cell);
     layer->background_depth=calloc(PIXELS,sizeof *layer->background_depth);
+    layer->edge_depth=calloc(PIXELS,sizeof *layer->edge_depth);
     if(getenv("MR_TRAIN_PART_TRACE"))layer->background_sprite=calloc(PIXELS,sizeof *layer->background_sprite);
     layer->background=malloc(PIXELS);
     layer->foreground=malloc(PIXELS);
-    if(!layer->key||!layer->cell||!layer->background_depth||(getenv("MR_TRAIN_PART_TRACE")&&!layer->background_sprite)||!layer->background||!layer->foreground)return 0;
+    if(!layer->key||!layer->cell||!layer->background_depth||!layer->edge_depth||(getenv("MR_TRAIN_PART_TRACE")&&!layer->background_sprite)||!layer->background||!layer->foreground)return 0;
     memset(layer->background,255,PIXELS);
     return 1;
 }
 static void free_layer(Layer *layer){
-    free(layer->key);free(layer->cell);free(layer->background_depth);free(layer->background_sprite);free(layer->background);free(layer->foreground);
+    free(layer->key);free(layer->cell);free(layer->background_depth);free(layer->edge_depth);free(layer->background_sprite);free(layer->background);free(layer->foreground);
     *layer=(Layer){0};
 }
 void mr_train_motion_configure(uint32_t display,uint32_t blit,uint32_t draw,uint32_t slot,
@@ -244,6 +246,8 @@ static uint32_t turn_started;
 static void clear_placements(void){
     if(offscreen.key){memset(offscreen.key,0,PIXELS*sizeof *offscreen.key);memset(offscreen.cell,0,PIXELS*sizeof *offscreen.cell);memset(offscreen.background_depth,0,PIXELS*sizeof *offscreen.background_depth);if(offscreen.background_sprite)memset(offscreen.background_sprite,0,PIXELS*sizeof *offscreen.background_sprite);memset(offscreen.background,255,PIXELS);}
     if(screen.key){memset(screen.key,0,PIXELS*sizeof *screen.key);memset(screen.cell,0,PIXELS*sizeof *screen.cell);memset(screen.background_depth,0,PIXELS*sizeof *screen.background_depth);if(screen.background_sprite)memset(screen.background_sprite,0,PIXELS*sizeof *screen.background_sprite);memset(screen.background,255,PIXELS);}
+    if(offscreen.edge_depth)memset(offscreen.edge_depth,0,PIXELS*sizeof *offscreen.edge_depth);
+    if(screen.edge_depth)memset(screen.edge_depth,0,PIXELS*sizeof *screen.edge_depth);
     if(stamp)memset(stamp,0,PIXELS*sizeof *stamp);
     memset(screen_cell_keys,0,sizeof screen_cell_keys);
     offscreen_base=0;draw_count=0;
@@ -658,6 +662,12 @@ static void record_blit(const MRTrainDrawCall *call){
         if(index==7&&call->house>=MR_HOUSE_COUNT)continue;
         if(mr_houses_enabled){
             unsigned code=call->house<MR_HOUSE_COUNT?1+call->house*1024+(py-y)*32+px-x:0;
+            // Transparent roof pixels retain the cell of their own facade.
+            // The opaque background beneath them still has its original depth.
+            if(offscreen.edge_depth&&!mr_vehicle_tile(call->house)){
+                if(index!=7)offscreen.edge_depth[k]=0;
+                else if(mr_house_edge[code])offscreen.edge_depth[k]=2*call->cell;
+            }
             // Keep the two layers behind a train for subpixel edges and
             // when the interpolation pass moves it away from this cell.
             if(index!=7&&!mr_vehicle_tile(call->house)){
@@ -681,9 +691,13 @@ static void record_blit(const MRTrainDrawCall *call){
             unsigned same_tile_foreground=offscreen.key[k]&&offscreen.cell[k]==call->cell;
             offscreen.background[k]=value;
             if(offscreen.background_sprite)offscreen.background_sprite[k]=id<432?(uint16_t)(id+1):0;
-            /* Even the low bungalows have a foreground silhouette. */
+            /* Low scenery can also have an opaque foreground silhouette.
+             * The ground test later removes the lawn under the same sprite. */
             int ground_track=mr_houses_enabled&&((call->house>=60&&call->house<92)||mr_station_tile(call->house));
-            offscreen.background_depth[k]=call->cell?((!ground_track&&(height>16||(call->house>=124&&call->house<172)))?(uint16_t)(2*call->cell+same_tile_foreground):1):0;
+            int scenery=call->house>=124&&call->house<MR_HOUSE_COUNT&&
+                        !(call->house>=172&&call->house<188)&&call->house!=251&&
+                        !(call->house>=276&&call->house<=283);
+            offscreen.background_depth[k]=call->cell?((!ground_track&&(height>16||scenery))?(uint16_t)(2*call->cell+same_tile_foreground):1):0;
         }
         offscreen.key[k]=key;offscreen.cell[k]=key?call->cell:0;
     }
@@ -747,10 +761,50 @@ void mr_map_scroll(uint32_t base,Rect dest,int dx,int dy){
 #define MOVE_ROW(a) do { if(a)memmove((a)+target,(a)+src,count*sizeof *(a)); } while(0)
         MOVE_ROW(mr_house_buffer);MOVE_ROW(mr_lot_cell);
         MOVE_ROW(offscreen.cell);MOVE_ROW(offscreen.background_depth);MOVE_ROW(offscreen.background_sprite);
+        MOVE_ROW(offscreen.edge_depth);
         MOVE_ROW(offscreen.background);MOVE_ROW(offscreen.foreground);MOVE_ROW(offscreen.key);
 #undef MOVE_ROW
         if(offscreen.key)for(int i=target;i<target+count;i++)
             if(offscreen.key[i])offscreen.key[i]=translate_key(offscreen.key[i],dx,dy);
+    }
+}
+typedef struct {
+    Rect area;
+    const uint8_t *map_pixels,*map_valid;
+    int direct,ox,oy,parallel;
+} LayerCopy;
+
+static void copy_layer_rows(void *context,size_t index){
+    const LayerCopy *job=context;
+    Rect part=job->area;
+    int direct=job->direct,ox=job->ox,oy=job->oy,parallel=job->parallel;
+    const uint8_t *map_pixels=job->map_pixels,*map_valid=job->map_valid;
+    if(parallel){
+        part.top+=(int)index*128;
+        part.bottom=SDL_min(part.top+128,part.bottom);
+    }
+    for(int y=part.top;y<part.bottom;y++)for(int x=part.left;x<part.right;x++){
+        size_t i=(size_t)y*W+x;
+        if(!map_valid[i])continue;
+        if(update.active&&stamp[i]!=update.serial){
+            stamp[i]=update.serial;add_car(update.before,&update.before_count,screen.key[i],screen.cell[i]);
+        }
+        unsigned value=map_pixels[i]&15;uint32_t key=0;uint16_t cell=0,depth=0,background_sprite=0;uint8_t bg=value;
+        int sx=x-ox,sy=y-oy;
+        screen.edge_depth[i]=0;
+        if(direct&&sx>=0&&sy>=0&&sx<W&&sy<H){
+            size_t j=(size_t)sy*W+sx;
+            screen.edge_depth[i]=offscreen.edge_depth[j];
+            if(offscreen.key[j]&&offscreen.foreground[j]==value&&offscreen.background[j]<16){
+                key=translate_key(offscreen.key[j],ox,oy);cell=offscreen.cell[j];bg=offscreen.background[j];
+                depth=offscreen.background_depth[j];if(offscreen.background_sprite)background_sprite=offscreen.background_sprite[j];
+            }else if(!offscreen.key[j]&&offscreen.background[j]==value){
+                depth=offscreen.background_depth[j];if(offscreen.background_sprite)background_sprite=offscreen.background_sprite[j];
+            }
+        }
+        if(direct&&mr_houses_enabled&&depth>1&&mr_ground_at(i))depth=1;
+        screen.key[i]=key;screen.cell[i]=cell;screen.background[i]=bg;screen.foreground[i]=value;screen.background_depth[i]=depth;if(screen.background_sprite)screen.background_sprite[i]=background_sprite;
+        if(key&&!parallel)remember_cell_key(cell,key);
     }
 }
 void mr_train_motion_copy(uint32_t base,Rect source,Rect dest,Rect clip,
@@ -775,27 +829,22 @@ void mr_train_motion_copy(uint32_t base,Rect source,Rect dest,Rect clip,
                 update.screen_placements[slot]=translate_key(key,ox,oy);
         }
     }
-    for(int y=part.top;y<part.bottom;y++)for(int x=part.left;x<part.right;x++){
-        size_t i=(size_t)y*W+x;
-        if(!map_valid[i])continue;
-        if(update.active&&stamp[i]!=update.serial){
-            stamp[i]=update.serial;add_car(update.before,&update.before_count,screen.key[i],screen.cell[i]);
+    LayerCopy job={part,map_pixels,map_valid,direct,ox,oy,0};
+#ifdef __APPLE__
+    int height=part.bottom-part.top;
+    if(!update.active&&direct&&height>=256&&height*(part.right-part.left)>=262144){
+        // The large scroll blit has independent destination rows. Keep
+        // the shared car registry in the original order on the main thread.
+        job.parallel=1;
+        dispatch_apply_f((height+127)/128,DISPATCH_APPLY_AUTO,&job,copy_layer_rows);
+        for(int y=part.top;y<part.bottom;y++)for(int x=part.left;x<part.right;x++){
+            size_t i=(size_t)y*W+x;
+            if(screen.key[i]&&map_valid[i])remember_cell_key(screen.cell[i],screen.key[i]);
         }
-        unsigned value=map_pixels[i]&15;uint32_t key=0;uint16_t cell=0,depth=0,background_sprite=0;uint8_t bg=value;
-        int sx=x-ox,sy=y-oy;
-        if(direct&&sx>=0&&sy>=0&&sx<W&&sy<H){
-            size_t j=(size_t)sy*W+sx;
-            if(offscreen.key[j]&&offscreen.foreground[j]==value&&offscreen.background[j]<16){
-                key=translate_key(offscreen.key[j],ox,oy);cell=offscreen.cell[j];bg=offscreen.background[j];
-                depth=offscreen.background_depth[j];if(offscreen.background_sprite)background_sprite=offscreen.background_sprite[j];
-            }else if(!offscreen.key[j]&&offscreen.background[j]==value){
-                depth=offscreen.background_depth[j];if(offscreen.background_sprite)background_sprite=offscreen.background_sprite[j];
-            }
-        }
-        if(direct&&mr_houses_enabled&&depth>1&&mr_ground_at(i))depth=1;
-        screen.key[i]=key;screen.cell[i]=cell;screen.background[i]=bg;screen.foreground[i]=value;screen.background_depth[i]=depth;if(screen.background_sprite)screen.background_sprite[i]=background_sprite;
-        if(key)remember_cell_key(cell,key);
+        return;
     }
+#endif
+    copy_layer_rows(&job,0);
 }
 static int full_car(const Car *car){
     unsigned n=opaque_count[sprite_id(car->key)];
@@ -806,15 +855,26 @@ static int car_at_cell(Car *cars,int count,uint16_t cell){
     for(int i=0;i<count;i++)if(cars[i].cell==cell){if(found>=0)return -2;found=i;}
     return found;
 }
-static double path_progress(const Animation *a,uint32_t now){
+static double path_progress(const Animation *a,double sample){
     if(a->point_count<2)return 0;
     double end=a->path[a->point_count-1].step;
-    // The animation sample can trail the just-committed simulation step
-    // by a fraction of a refresh. Never interpret that as a wrap to the end.
-    if((int32_t)(now-a->start)<0)return 0;
-    if(!a->duration||now-a->start>=a->duration)return end;
-    double u=(double)(now-a->start)/a->duration;
-    return end*(a->braking?u*(2.-u):u);
+    // Preserve fractional milliseconds at high refresh rates. Only the
+    // whole-millisecond part wraps with the guest's 32-bit scene clock.
+    double whole=floor(sample);
+    double elapsed=(int32_t)((uint32_t)(uint64_t)whole-a->start)+(sample-whole);
+    if(!a->duration||elapsed>=a->duration)return end;
+    double u=elapsed/a->duration;
+    // A presentation can trail a new simulation step. Continue along
+    // the retained segment up to its original start instead of snapping.
+    if(a->braking||!a->entry_rate){
+        if(u<0)return fmax(a->path[0].step,end*u);
+        return end*(a->braking?u*(2.-u):u);
+    }
+    if(u<0)return fmax(a->path[0].step,a->entry_rate*elapsed);
+    // Match the preceding segment's speed at the join and the new
+    // estimate at the far end. The correction vanishes at both anchors.
+    double change=a->entry_rate*a->duration-end;
+    return end*u+change*u*(1-u)*(1-u);
 }
 static MotionPoint path_position(const Animation *a,double progress){
     if(a->point_count<2)return (MotionPoint){0};
@@ -875,34 +935,39 @@ static void extend_path(Animation *next,const Animation *prior,uint16_t old_cell
  * a useful starting estimate when a train starts or the user changes speed. */
 static uint32_t movement_duration(uint32_t id,uint32_t now){
     uint32_t dt=last_step[id]?now-last_step[id]:0;
-    uint32_t duration=step_duration[id]?step_duration[id]:20+60*plat_simulation_idle_us()/1000;
+    uint32_t duration=step_duration[id];
+    if(!duration){
+        unsigned idle=plat_simulation_idle_us();
+        duration=20+60*idle/1000;
+        // The first step also includes the time spent updating the map.
+        if(mr_houses_enabled)duration+=SDL_min(50,100000/idle);
+    }
     last_step[id]=now;
     if(dt&&dt<=3000){
         uint32_t previous=observed_step[id];
         /* A long pause at a station must not become the next drive speed.
          * Accept longer intervals after two comparable movement steps. */
-        if(dt<=duration*3/2||(mr_houses_enabled&&!step_duration[id]&&dt<=duration*3)||
-           (previous&&dt*4>=previous*3&&dt*3<=previous*4)){
-            // Filter normal tick jitter. A deliberate speed change must
-            // still take effect immediately instead of building a backlog.
-            if(mr_houses_enabled&&step_duration[id]&&dt*4>=duration*3&&dt*4<=duration*5)
-                duration=(3*duration+dt+2)/4;
-            else duration=dt;
+        int repeated=previous&&dt*4>=previous*3&&dt*3<=previous*4;
+        if(dt<=duration*3/2||(mr_houses_enabled&&!step_duration[id]&&dt<=duration*3)||repeated){
+            if(mr_houses_enabled&&step_duration[id]){
+                // A sustained change in cadence needs a new baseline. In
+                // particular, following a train can add map scroll events
+                // to every simulation step. A single stall is still filtered.
+                if(repeated&&(dt*2>duration*3||dt*3<duration*2))
+                    duration=(previous+dt)/2;
+                else{
+                    uint32_t sample=SDL_clamp(dt,duration*3/4,duration*5/4);
+                    duration=(7*duration+sample+4)/8;
+                }
+            }else duration=dt;
             step_duration[id]=duration;
         }
         observed_step[id]=dt;
     }
     if(duration<16)duration=16;
-    // A render can consume several idle polls, especially at high zoom.
-    // Leave a fraction of a step in flight for late ticks. extend_path
-    // carries the untravelled distance into the next interval.
-    if(mr_houses_enabled){
-        if(!step_duration[id]&&!dt)duration+=duration<500?duration*4/5:400;
-        uint32_t reserve=duration/4;
-        duration+=reserve>220?220:reserve<8?8:reserve;
-    }
     return duration;
 }
+
 static void finish_update(void){
     if(!update.active)return;
     update.active=0;
@@ -963,6 +1028,45 @@ static void finish_update(void){
             if(!a||!full_car(a)||!full_car(b))partial++;
             if(a&&sprite_id(a->key)!=sprite_id(b->key))turns++;
         }else hidden++;
+    }
+    if(mr_houses_enabled&&next[0].point_count>=2){
+        // A bend shifts the rail centre inside its tile. Use the actual
+        // distance between the two anchors when both poses are known.
+        Animation *anchor=&next[update.current.count>1?1:0];
+        unsigned last=anchor->point_count-1;
+        MotionPoint a=anchor->path[last-1],b=anchor->path[last];
+        double dx=b.x-a.x,dy=b.y-a.y;
+        if(a.pose&&b.pose){
+            unsigned u=art_slots[a.pose-1],v=art_slots[b.pose-1];
+            if(u>=298&&u<370&&v>=298&&v<370){
+                const int *ca=mr_rail_chord(u),*cb=mr_rail_chord(v);
+                dx+=cb[0]-ca[0];
+                dy+=cb[1]-ca[1];
+            }
+        }
+        double length=hypot(dx,2*dy)/(2*MR_HALF_PITCH);
+        if(length<=0)length=1.;
+        double carry=a.step;
+        double travel=carry+length;
+        // A late update can leave some of the previous segment in flight.
+        // Adjust the speed of the whole consist, including cars in bends.
+        int index=update.current.count>1?1:0;
+        const Animation *previous=&prior[index];
+        double rate=(1.+.14*(carry-.16))/duration;
+        double entry=0;
+        if(previous->cell==update.previous.cells[index]&&previous->point_count>=2&&
+           previous->duration&&!previous->braking){
+            entry=previous->path[previous->point_count-1].step/previous->duration;
+            rate=entry+.25*(rate-entry);
+            entry=fmax(.65*rate,fmin(1.35*rate,entry));
+        }
+        duration=(uint32_t)lround(travel/rate);
+        for(int slot=0;slot<update.current.count;slot++){
+            Animation *car=&next[slot];
+            car->path[car->point_count-1].step=travel;
+            car->duration=duration;
+            car->entry_rate=entry;
+        }
     }
     memcpy(animations[id],next,sizeof next);
     if(getenv("MR_TRAIN_PART_TRACE"))for(int slot=0;slot<update.current.count;slot++){
@@ -1062,6 +1166,10 @@ static int curve_pose(Draw *d,MotionPoint a,MotionPoint b,unsigned u,unsigned v,
     int sb=cb[2]*mx+4*cb[3]*my<0?-1:1;
     Contact join_a=rail_contact(u,a,sa,1),join_b=rail_contact(v,b,sb,0);
     if(hypot(join_a.x-join_b.x,2*(join_a.y-join_b.y))>.05)return 0;
+    // The contact at the curved end travels a different distance from
+    // the straight end. Match the midpoint speed to the whole chord.
+    double start=hypot(ca[2],2*ca[3]),end=hypot(cb[2],2*cb[3]);
+    t+=.96*(end-start)/(end+start)*t*(1-t);
     Contact back=rail_contact(u,a,sa,t),front=rail_contact(v,b,sb,t);
     double fx=(front.x-back.x)*.5,fy=front.y-back.y;
     double length=hypot(fx,fy);
@@ -1084,9 +1192,9 @@ static unsigned forward_car(TrainState state,int part,unsigned tile){
 }
 static int collect_draw(Draw *draw,TrainState state,int part,
                         const Animation *animation,const uint32_t *frame,
-                        const uint32_t palette[16],Rect area,uint32_t now){
+                        const uint32_t palette[16],Rect area,double sample){
     int x=sprite_x(animation->key),y=sprite_y(animation->key);
-    double progress=path_progress(animation,now);
+    double progress=path_progress(animation,sample);
     MotionPoint position=path_position(animation,progress);
     double dx=position.x,dy=position.y;
     if(!mr_houses_enabled&&fabs(dx)<1e-8&&fabs(dy)<1e-8)return 0;
@@ -1133,18 +1241,20 @@ static int collect_draw(Draw *draw,TrainState state,int part,
         if(getenv("MR_TRAIN_PART_TRACE"))fprintf(stderr,"[rail-invalid] cell=%u offset=%g,%g\n",animation->cell,dx,dy);
         return 0;
     }
+    Rect source={y,x,y+32,x+32},visible;
+    Rect shifted={(int)floor(y+dy),(int)floor(x+dx),
+                  (int)ceil(y+dy+32),(int)ceil(x+dx+32)},intersection;
+    int has_source=rect_sect(&source,&area,&visible);
+    if(!has_source&&!rect_sect(&shifted,&area,&intersection))return 0;
     unsigned count=0;memset(draw->pixels,0,sizeof draw->pixels);
-    for(int py=0;py<32;py++)for(int px=0;px<32;px++){
-        int gx=x+px,gy=y+py;
-        if(gx<0||gx>=QD_W||gy<0||gy>=QD_H||!pt_in_rect(gx,gy,&area))continue;
+    if(has_source)for(int gy=visible.top;gy<visible.bottom;gy++)for(int gx=visible.left;gx<visible.right;gx++){
+        int px=gx-x,py=gy-y;
         size_t i=(size_t)gy*W+gx;
         if(screen.key[i]!=animation->key||screen.cell[i]!=animation->cell)continue;
         if(screen.background[i]>=16||frame[(size_t)gy*QD_W+gx]!=palette[screen.foreground[i]&15])continue;
         draw->pixels[py*32+px]=frame[(size_t)gy*QD_W+gx];count++;
     }
-    Rect shifted={(int)floor(y+dy),(int)floor(x+dx),
-                  (int)ceil(y+dy+32),(int)ceil(x+dx+32)},intersection;
-    if(!count&&!rect_sect(&shifted,&area,&intersection))return 0;
+    if(!count&&has_source&&!rect_sect(&shifted,&area,&intersection))return 0;
     draw->motion=*animation;draw->x=x;draw->y=y;draw->offset_x=dx;draw->offset_y=dy;draw->source_pixels=count;
     draw->depth=2.0*animation->cell+0.5+position.depth;
     return 1;
@@ -1182,6 +1292,17 @@ static int destination_visible(const Draw *d,int gx,int gy){
     if(key&&(key!=d->motion.key||cell!=d->motion.cell)&&!restored[pos]&&2.0*cell+0.5>=d->depth)return 0;
     return 1;
 }
+static int edge_mask(const Draw *d,int gx,int gy,uint8_t alpha[8][8]){
+    unsigned pos=(unsigned)gy*W+gx;
+    return mr_houses_enabled&&screen.edge_depth[pos]>d->depth&&mr_foreground_mask(pos,alpha);
+}
+
+static unsigned edge_opacity(const Draw *d,double x,double y){
+    uint8_t alpha[8][8];
+    if(!edge_mask(d,(int)x,(int)y,alpha))return 255;
+    return 255-alpha[(int)(y*8)&7][(int)(x*8)&7];
+}
+
 // Test the last presented pose, front to back. Use the same subpixel
 // offset, alpha and foreground test as the Metal and software draw paths.
 int mr_train_at(double x,double y){
@@ -1190,7 +1311,7 @@ int mr_train_at(double x,double y){
         const Draw *d=&draws[i];
         double u=x-d->x-d->offset_x,v=y-d->y-d->offset_y;
         if(d->train>=(mr_editor_mode?27:25)||u<0||v<0||u>=32||v>=32||!mr_vehicle_tile(d->art_slot)||
-           !destination_visible(d,(int)x,(int)y))continue;
+           !destination_visible(d,(int)x,(int)y)||edge_opacity(d,x,y)<128)continue;
         if(d->curve.z){
             const unsigned char *p=mr_render_car(d->art_slot,&d->curve);
             if(p&&p[((int)(v*8)*256+(int)(u*8))*4+3]>64)return (int)d->train;
@@ -1341,7 +1462,8 @@ static void stop_clearance(const uint8_t *map,TrainState state,Draw *cars,int co
         }
     }
 }
-void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,uint32_t now){
+void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,double sample){
+    uint32_t now=(uint32_t)(uint64_t)sample;
     draw_count=0;
     if(!screen.key||(!mr_train_motion_enabled&&!mr_houses_enabled))return;
     resume_after_turn(now);
@@ -1411,7 +1533,7 @@ void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,
                     a=&rest;
                 }
             }
-            if(!collect_draw(&draws[count],state,slot,a,frame,palette,area,now))continue;
+            if(!collect_draw(&draws[count],state,slot,a,frame,palette,area,sample))continue;
             if(state.returning&&getenv("MR_TRAIN_PART_TRACE"))
                 fprintf(stderr,"[return-car] %u train=%u slot=%d load=%d model=%u tile=%u cell=%u\n",
                         now,id,slot,state.loads,state.engine,draws[count].art_slot,a->cell);
@@ -1440,7 +1562,10 @@ void mr_train_motion_apply(uint32_t *frame,const uint32_t palette[16],Rect area,
         }
     }
     draw_count=count;draw_area=area;memcpy(draw_palette,palette,sizeof draw_palette);
-    memset(restored,0,PIXELS);
+    // Depth tests only sample the current draw area. Clear its rows
+    // before restoring the ground beneath the moving vehicles.
+    for(int y=area.top;y<area.bottom;y++)
+        memset(restored+(size_t)y*W+area.left,0,area.right-area.left);
     for(int i=0;i<count;i++){
         Draw *d=&draws[i];
         for(int y=0;y<32;y++)for(int x=0;x<32;x++)if(d->pixels[y*32+x]){
@@ -1532,29 +1657,44 @@ static SDL_Texture *patch_texture(SDL_Renderer *renderer,const Draw *d,int w,int
 static void rasterize_bend(void *data,size_t index){
     BendPatch *patch=(BendPatch *)data+index;
     const Draw *d=patch->car;
-    const unsigned char *model=mr_render_car(d->art_slot,&d->curve);
+    int size=patch->src.w,scale=size/32;
+    const unsigned char *model=size==128?mr_render_car_small(d->art_slot,&d->curve):
+                                          mr_render_car(d->art_slot,&d->curve);
     patch->ready=model!=NULL;
     if(!model)return;
     uint32_t *pixels=bend_pixels+patch->src.y*bend_width+patch->src.x;
-    mr_color_curve(model,d->art_slot,pixels,bend_width);
+    mr_color_curve(model,d->art_slot,pixels,bend_width,size);
     double ox=d->x+d->offset_x,oy=d->y+d->offset_y;
     // Map occluders to whole source spans, including fractional offsets.
     for(int j=floor(oy);j<oy+32;j++){
-        int y0=fmax(0,ceil((j-oy)*8-.5)),y1=fmin(256,ceil((j+1-oy)*8-.5));
+        int y0=fmax(0,ceil((j-oy)*scale-.5)),y1=fmin(size,ceil((j+1-oy)*scale-.5));
         for(int i=floor(ox);i<ox+32;i++){
-            if(destination_visible(d,i,j))continue;
-            int x0=fmax(0,ceil((i-ox)*8-.5)),x1=fmin(256,ceil((i+1-ox)*8-.5));
-            for(int row=y0;row<y1;row++)memset(pixels+row*bend_width+x0,0,(x1-x0)*sizeof *pixels);
+            int visible=destination_visible(d,i,j);
+            uint8_t mask[8][8];
+            if(visible&&!edge_mask(d,i,j,mask))continue;
+            int x0=fmax(0,ceil((i-ox)*scale-.5)),x1=fmin(size,ceil((i+1-ox)*scale-.5));
+            for(int row=y0;row<y1;row++){
+                uint32_t *p=pixels+row*bend_width;
+                if(!visible){memset(p+x0,0,(x1-x0)*sizeof *p);continue;}
+                int my=SDL_clamp((int)floor((oy-j)*8+(row+.5)*8/scale),0,7);
+                for(int col=x0;col<x1;col++){
+                    int mx=SDL_clamp((int)floor((ox-i)*8+(col+.5)*8/scale),0,7);
+                    unsigned a=(p[col]>>24)*(255-mask[my][mx])/255;
+                    p[col]=(p[col]&0xffffff)|(a<<24);
+                }
+            }
         }
     }
 }
 
 // A texture write after a draw interrupts the Metal render pass. Stage
 // all the curved cars in one upload, then draw them in normal depth order.
-static int reserve_bend_atlas(SDL_Renderer *renderer,int width,int height){
-    if(bend_atlas&&width<=bend_width&&height<=bend_height)return 1;
-    width=SDL_max(width,bend_width);
-    height=SDL_max(height,bend_height);
+static int reserve_bend_atlas(SDL_Renderer *renderer,int width,int height,int size){
+    if(bend_atlas&&size==bend_size){
+        if(width<=bend_width&&height<=bend_height)return 1;
+        width=SDL_max(width,bend_width);
+        height=SDL_max(height,bend_height);
+    }
     uint32_t *pixels=calloc((size_t)width*height,sizeof *pixels);
     if(!pixels)return 0;
     SDL_Texture *texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,
@@ -1568,23 +1708,28 @@ static int reserve_bend_atlas(SDL_Renderer *renderer,int width,int height){
     bend_pixels=pixels;
     bend_width=width;
     bend_height=height;
+    bend_size=size;
     return 1;
 }
 
-static int prepare_bends(SDL_Renderer *renderer,const SDL_Rect *view){
+static int prepare_bends(SDL_Renderer *renderer,const SDL_Rect *view,int out_w,int out_h){
+    // Use the smallest raster that still covers the drawable footprint.
+    // The projected pose, coupler spacing and depth test are unchanged.
+    int size=out_w<=4*view->w&&out_h<=4*view->h?128:256;
+    int pitch=size+2;
     int count=0;
     for(int i=0;i<draw_count;i++){
         const Draw *car=draws+i;
         if(!car->curve.z)continue;
         double x=car->x+car->offset_x-view->x,y=car->y+car->offset_y-view->y;
         if(x<-33||y<-33||x>view->w+1||y>view->h+1)continue;
-        int left=(count%BEND_COLS)*BEND_PITCH,top=(count/BEND_COLS)*BEND_PITCH;
-        bends[count++]=(BendPatch){car,{left+1,top+1,BEND_SIZE,BEND_SIZE},0};
+        int left=(count%BEND_COLS)*pitch,top=(count/BEND_COLS)*pitch;
+        bends[count++]=(BendPatch){car,{left+1,top+1,size,size},0};
     }
     if(!count)return 0;
-    int width=SDL_min(count,BEND_COLS)*BEND_PITCH;
-    int height=((count+BEND_COLS-1)/BEND_COLS)*BEND_PITCH;
-    if(!reserve_bend_atlas(renderer,width,height))return 0;
+    int width=SDL_min(count,BEND_COLS)*pitch;
+    int height=((count+BEND_COLS-1)/BEND_COLS)*pitch;
+    if(!reserve_bend_atlas(renderer,width,height,size))return 0;
 #ifdef __APPLE__
     if(count>1)dispatch_apply_f(count,DISPATCH_APPLY_AUTO,bends,rasterize_bend);
     else
@@ -1617,7 +1762,7 @@ int mr_train_motion_render(SDL_Renderer *renderer,const SDL_Rect *view,int smoot
     int capture_count=0,leftmost=out_w,topmost=out_h,rightmost=0,bottommost=0;
     double minimum_anchor=1e9,maximum_anchor=-1e9;
     uint32_t frame_tick=SDL_GetTicks();
-    int bend_count=(!capture_frame&&!trace)?prepare_bends(renderer,view):0;
+    int bend_count=(!capture_frame&&!trace)?prepare_bends(renderer,view,out_w,out_h):0;
     int bend_index=0;
     for(int i=0;i<draw_count;i++){
         Draw *d=&draws[i];
@@ -1642,9 +1787,18 @@ int mr_train_motion_render(SDL_Renderer *renderer,const SDL_Rect *view,int smoot
                 double v0=fmax(0,j-oy),v1=fmin(32,j+1-oy);
                 for(int k=x0;k<x1;){
                     while(k<x1&&!destination_visible(d,k,j))k++;
+                    if(k==x1)break;
                     int first=k;
-                    while(k<x1&&destination_visible(d,k,j))k++;
-                    if(first==k)break;
+                    while(k<x1&&destination_visible(d,k,j)&&screen.edge_depth[j*W+k]<=d->depth)k++;
+                    if(first==k){
+                        uint8_t mask[8][8];
+                        if(edge_mask(d,k,j,mask)){
+                            mr_car_edge(renderer,d->art_slot,x*sx,y*sy,sx,sy,k-ox,j-oy,mask);
+                            k++;
+                            continue;
+                        }
+                        k++;
+                    }
                     double u0=fmax(0,first-ox),u1=fmin(32,k-ox);
                     mr_car_strip(renderer,d->art_slot,(x+u0)*sx,(y+v0)*sy,(u1-u0)*sx,(v1-v0)*sy,u0,v0,u1-u0,v1-v0);
                 }
@@ -1692,9 +1846,11 @@ int mr_train_motion_render(SDL_Renderer *renderer,const SDL_Rect *view,int smoot
                 if(!destination_visible(d,gx,gy)){if(trace)blocked++;continue;}
                 SampleAxis sx=sample_axis(map_x-d->x-d->offset_x,inv_x,smooth);
                 int known=screen.background_depth[(size_t)gy*W+gx]!=0;
-                if(mr_houses_enabled&&mr_vehicle_tile(d->art_slot))
-                    row[px]=mr_train_art(sample_slot,map_x-d->x-d->offset_x,map_y-d->y-d->offset_y);
-                else row[px]=sample_color(d,id,sx,sy,known);
+                if(mr_houses_enabled&&mr_vehicle_tile(d->art_slot)){
+                    uint32_t color=mr_train_art(sample_slot,map_x-d->x-d->offset_x,map_y-d->y-d->offset_y);
+                    unsigned a=(color>>24)*edge_opacity(d,map_x,map_y)/255;
+                    row[px]=(color&0xffffff)|(a<<24);
+                }else row[px]=sample_color(d,id,sx,sy,known);
                 if(count_pixels){if(row[px]>>24)opaque++;if(!known)unknown++;}
             }
         }
@@ -1997,7 +2153,9 @@ void mr_train_lights(SDL_Renderer *renderer,const SDL_Rect *view,int reflections
                 int ix=(int)floor(lx-dx*.55),iy=(int)floor(ly-dy*.27);
                 if(ix<0||iy<0||ix>=QD_W||iy>=QD_H)continue;
                 size_t pos=(size_t)iy*W+ix;
-                if(draw?!destination_visible(draw,ix,iy):screen.key[pos]!=key)continue;
+                if(draw){
+                    if(!destination_visible(draw,ix,iy)||edge_opacity(draw,lx-dx*.55,ly-dy*.27)<128)continue;
+                }else if(screen.key[pos]!=key)continue;
                 lamp(&l,lx,ly,tail);
             }
             if(l.count)mr_map_geometry(renderer,NULL,l.vertices,l.count,NULL,0);
