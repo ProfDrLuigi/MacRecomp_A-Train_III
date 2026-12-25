@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Package only allowlisted modern assets, runtime libraries and native binaries."""
 import argparse, hashlib, plistlib, shutil, subprocess, zipfile
-from work_pack import ASSETS, check, manifest
+from io import BytesIO
 from pathlib import Path
+from urllib.request import urlopen
+
+from work_pack import ASSETS, check, manifest
 
 DEV = Path(__file__).resolve().parent
 VERSION = "1.0.7"
 APP = "A-Train III"
 RELEASE = f"A-Train-III-macOS-universal-{VERSION}.zip"
+RELEASE_URL = f"https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v{VERSION}/{RELEASE}"
+
+
 def run(*args):
     subprocess.run(args, check=True)
 
@@ -23,7 +29,11 @@ def verify_binary(path):
 
 
 def assets(source, dest):
-    archive = zipfile.ZipFile(source) if source.is_file() else None
+    if source is None:
+        with urlopen(RELEASE_URL, timeout=60) as response:
+            archive = zipfile.ZipFile(BytesIO(response.read()))
+    else:
+        archive = zipfile.ZipFile(source) if source.is_file() else None
     try:
         for name in ASSETS:
             if name.startswith("work/"):
@@ -43,7 +53,7 @@ def assets(source, dest):
 def package():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="Private output directory from build.py")
-    parser.add_argument("--assets", type=Path, default=DEV.parent / "release" / RELEASE, help="Wrapper ZIP or Contents/Resources with the icon, banner and SDL notices")
+    parser.add_argument("--assets", type=Path, help="Local wrapper ZIP or Contents/Resources (default: GitHub release)")
     parser.add_argument("--sdl2", type=Path, required=True, help="SDL2-compat prefix")
     parser.add_argument("--sdl3", type=Path, required=True, help="SDL3 prefix")
     args = parser.parse_args()

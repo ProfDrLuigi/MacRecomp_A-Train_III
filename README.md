@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.7 Universal wrapper](https://raw.githubusercontent.com/ProfDrLuigi/MacRecomp_A-Train_III/main/release/A-Train-III-macOS-universal-1.0.7.zip) · [GitHub Releases](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases)** · [SHA-256](release/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.7 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.7/A-Train-III-macOS-universal-1.0.7.zip) · [Release notes](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/tag/v1.0.7)** · [SHA-256](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.7/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 

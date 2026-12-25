@@ -7,7 +7,7 @@ Run the following commands from the repository root on a Mac with a compatible A
 - An active graphical login, Xcode or its command line tools capable of compiling for both arm64 and x86_64 with a macOS 11.0 deployment target, CMake and Python 3.11. The helper uses a hidden Metal window during the build.
 - The [supported Macintosh archive](../README.md#where-to-find-the-macintosh-edition) or a directory containing its three unmodified disk images.
 - Universal 2 installations of **SDL2-compat 2.32.74** and **SDL 3.4.20**, both compiled with a macOS 11.0 deployment target. Use shared libraries. The build looks for `lib/cmake/SDL2` and `lib/libSDL2-2.0.0.dylib` in the SDL2-compat prefix and `lib/libSDL3.0.dylib` in the SDL3 prefix.
-- The [wrapper release](../release) for the launcher icon, banner and SDL notices, plus [work.zip](../work.zip) for the modern assets. The asset manifest pins each project asset by SHA-256.
+- The [wrapper release](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/tag/v1.0.7) for the launcher icon, banner and SDL notices, plus [work.zip](../work.zip) for the modern assets. The asset manifest pins each project asset by SHA-256.
 
 ## Prepare a private build directory
 
@@ -40,7 +40,7 @@ Skip this step if the library is already discoverable. The final package places 
 "$PY" -B dev/package.py "$OUT" --sdl2 "$SDL2" --sdl3 "$SDL3"
 ```
 
-The first command validates the media, generates sources, runs the private sound helper and compiles both architecture slices of the game and editor. The helper is excluded from the final package. The second command validates `work.zip` and embeds its URL, SHA-256, byte count and file list in the signed `Work.plist`. Only the icon, banner and SDL notices are copied from the checked-in wrapper ZIP. You can also pass `--assets` with a compatible ZIP or `Contents/Resources` directory. To regenerate the external pack from an older app containing the original project assets, run `python3.11 -B dev/work_pack.py "/path/to/A-Train III.app/Contents/Resources"`. The packer applies the [asset allowlist](assets.json) and uses the guides under `dev/help/`.
+The first command validates the media, generates sources, runs the private sound helper and compiles both architecture slices of the game and editor. The helper is excluded from the final package. The second command validates `work.zip` and embeds its URL, SHA-256, byte count and file list in the signed `Work.plist`. By default, the packager downloads the wrapper from GitHub Releases and verifies the icon, banner and SDL notices against the asset manifest. For an offline build, pass `--assets` with a compatible ZIP or `Contents/Resources` directory. To regenerate the external pack from an older app containing the original project assets, run `python3.11 -B dev/work_pack.py "/path/to/A-Train III.app/Contents/Resources"`. The packer applies the [asset allowlist](assets.json) and uses the guides under `dev/help/`.
 
 Outputs are `$OUT/dist/A-Train III.app` and `$OUT/A-Train-III-macOS-universal-1.0.7.zip`. Packaging uses an ad hoc signature and checks it with `codesign`. The output is unnotarized. ZIP timestamps and local signing may change the archive hash between builds.
 
@@ -53,4 +53,4 @@ Use the original ZIP as the second argument to the tests. They use isolated data
 "$PY" -B dev/tests/integration.py "$OUT/dist/A-Train III.app" "$MEDIA"
 ```
 
-Pass `--arch arm64` or `--arch x86_64` to force a particular slice when running either test. On Apple silicon the Intel test requires Rosetta. Use `--arch x86_64 --smoke` for the focused runtime verification of game and editor startup, automatic pause, resolution, language and classic controls. See [validation notes](VALIDATION.md) for the coverage and limitations. Only the tested wrapper ZIP and its checksum belong in `release/`. Never add the source ZIP, the private build tree, the application support directory or test data to Git.
+Pass `--arch arm64` or `--arch x86_64` to force a particular slice when running either test. On Apple silicon the Intel test requires Rosetta. Use `--arch x86_64 --smoke` for the focused runtime verification of game and editor startup, automatic pause, resolution, language and classic controls. See [validation notes](VALIDATION.md) for the coverage and limitations. Publish the tested wrapper ZIP and its checksum as GitHub release assets. Never add the source ZIP, the private build tree, the application support directory or test data to Git.

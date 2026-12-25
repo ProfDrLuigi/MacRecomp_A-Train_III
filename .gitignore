@@ -9,7 +9,6 @@ build/
 *.sav
 *.zip
 !/work.zip
-!/release/A-Train-III-macOS-universal-1.0.7.zip
 *.app/
 *.plist
 *.log
