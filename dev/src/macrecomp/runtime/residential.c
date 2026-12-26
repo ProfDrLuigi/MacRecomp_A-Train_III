@@ -1580,8 +1580,8 @@ static void stations(SDL_Renderer *ren,const SDL_Rect *view,float dx,float dy,in
         }
         // Leave the raised edge of the track bed clear as it enters
         // a bend. Shift the entire platform including its lamps together.
-        int normal=material_stack(n)?0:n&2?-2:2;
-        int left=d.x+(n%2?2:-2)*normal,top=d.y+normal;
+        MRTrackEnd side=material_stack(n)?(MRTrackEnd){0}:mr_station_side(n);
+        int left=d.x+side.x/2,top=d.y+side.y/2;
         int own=d.cell-1;
         for(int j=0;j<32;j++){
             if((unsigned)(top+j)>=view->h)continue;

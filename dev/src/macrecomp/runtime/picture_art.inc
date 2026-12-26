@@ -96,17 +96,28 @@ static SDL_Rect project_art(SDL_Rect src,SDL_Rect dst,Rect b){
     int l=dst.x+(b.left-src.x)*dst.w/src.w,t=dst.y+(b.top-src.y)*dst.h/src.h;
     return (SDL_Rect){l,t,dst.x+(b.right-src.x)*dst.w/src.w-l,dst.y+(b.bottom-src.y)*dst.h/src.h-t};
 }
-// Both station rows use the same four construction commands. Their
-// order differs from the art strip. Resolve the visible side after the
-// map turn, leaving the command, selected cell and saved station alone.
-static SDL_Rect preview_source(int id,SDL_Rect src){
-    if(id!=209)return src;
-    int width=art[id].w/8;
-    if(width<=0||src.w>width||src.x<0||src.x+src.w>art[id].w)return src;
-    int column=((src.x+src.w/2)/width)%4;
-    static const int station[]={260,263,261,262},picture[]={0,1,3,2};
-    src.x+=(picture[mr_oriented_slot(station[column])%4]-column)*width;
-    return src;
+// Use the map sprite for the building, including the rear views. The
+// first cell of PICT 209 has a clean strip of rail below the platform.
+// Mirror just that strip onto the same side as the live build guide.
+static void copy_picture(int id,SDL_Texture *texture,SDL_Rect from,SDL_Rect box){
+    if(id!=209||art[id].w!=8*144||art[id].h!=148||from.w!=144||from.h!=148){
+        SDL_RenderCopy(ren,texture,&from,&box);
+        return;
+    }
+    unsigned slot=mr_oriented_slot(mr_station_slot(from.x/144));
+    MRTrackEnd side=mr_station_side(slot);
+    int back=side.y<0,tall=slot>=268;
+    SDL_Vertex v[4];
+    for(int i=0;i<4;i++){
+        float x=i&1,y=i&2?1.f:(60.f+x*72.f)/148.f;
+        v[i]=(SDL_Vertex){{box.x+(side.x>0?1-x:x)*box.w,box.y+(back?1-y:y)*box.h},
+                          {255,255,255,255},{x/8.f,y}};
+    }
+    static const int ix[]={0,1,2,2,1,3};
+    SDL_RenderGeometry(ren,texture,v,4,ix,6);
+    SDL_Rect target={box.x+box.w/12,box.y+box.h*(back?(tall?27:51):(tall?1:13))/148,
+                     box.w*5/6,box.h*(tall?116:84)/148};
+    mr_preview_sprite(ren,slot,&target);
 }
 static int original_orange(Rect b){
     // Roofs, cars and the placement arrow also contain orange. Only
@@ -136,7 +147,6 @@ static void draw_pictures(uint32_t owner,SDL_Rect src,SDL_Rect dst){
         PictureArt *a=&art[id];
         SDL_Rect target=project_art(src,dst,b),from=project_art((SDL_Rect){r.left,r.top,r.right-r.left,r.bottom-r.top},
             (SDL_Rect){0,0,a->w,a->h},b);
-        from=preview_source(id,from);
         if(id==149){
             // Preserve the live selection in the roster. Last column has five rows.
             for(int col=0;col<3;col++)for(int row=0;row<(col==2?5:7);row++){
@@ -155,7 +165,7 @@ static void draw_pictures(uint32_t owner,SDL_Rect src,SDL_Rect dst){
         }else if((id>=150&&id<=165)||(id>=200&&id<=209)){
             fill_art(target,original_orange(b)?0xdd5511:0xccccaa);
         }else if(id==513||id==516||id==600)fill_art(target,0xffffee);
-        SDL_RenderCopy(ren,t,&from,&target);
+        copy_picture(id,t,from,target);
     }
 }
 static int draw_intro_art(SDL_Rect src,SDL_Rect dst){

@@ -8,7 +8,7 @@ from urllib.request import urlopen
 from work_pack import ASSETS, check, manifest
 
 DEV = Path(__file__).resolve().parent
-VERSION = "1.0.7"
+VERSION = "1.0.8"
 APP = "A-Train III"
 RELEASE = f"A-Train-III-macOS-universal-{VERSION}.zip"
 RELEASE_URL = f"https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v{VERSION}/{RELEASE}"
@@ -75,7 +75,7 @@ def package():
     shutil.copyfile(DEV/"Credits.txt", res/"Licenses/Credits.txt")
     info = dict(CFBundleName=APP, CFBundleDisplayName=APP, CFBundleExecutable=APP,
                 CFBundleIdentifier="de.slsoft.macrecomp.atrain3", CFBundlePackageType="APPL",
-                CFBundleShortVersionString=VERSION, CFBundleVersion="9", CFBundleIconFile="A-Train.icns",
+                CFBundleShortVersionString=VERSION, CFBundleVersion="10", CFBundleIconFile="A-Train.icns",
                 CFBundleDevelopmentRegion="en",
                 CFBundleLocalizations=["en","de","fr","es","ja","zh-Hans","nl","el","it"],
                 NSHighResolutionCapable=True, LSMinimumSystemVersion="11.0",

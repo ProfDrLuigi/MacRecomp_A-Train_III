@@ -25,6 +25,17 @@ static inline MRTrackEnd mr_track_end(int d){
     static const MRTrackEnd end[8]={{0,-8},{8,-4},{16,0},{8,4},{0,8},{-8,4},{-16,0},{-8,-4}};
     return end[d&7];
 }
+// World-space centre sprite of the selected three-lot platform. The
+// guest's button order is neither clockwise nor the order of PICT 209.
+static inline unsigned mr_station_slot(unsigned choice){
+    static const unsigned offsets[4]={0,3,1,2};
+    return (choice<4?260:268)+offsets[choice&3];
+}
+// Outward normal of the platform, in the same projection as the rails.
+static inline MRTrackEnd mr_station_side(unsigned slot){
+    static const int direction[4]={5,3,1,7};
+    return mr_track_end(direction[slot&3]);
+}
 static inline int mr_next_cell(int cell,int d){
     if((unsigned)cell>=64*112)return -1;
     MRTrackEnd e=mr_track_end(d);

@@ -24,13 +24,16 @@ extern BOOL import_disks(NSURL *url,NSString **error);
 @interface ATLauncher : NSObject<NSWindowDelegate>
 @property NSWindow *window;
 @property NSTextField *status;
-@property NSView *missingFiles, *importedFiles;
+@property NSView *files, *missingFiles, *importedFiles;
 @property NSButton *play,*editor,*choose;
 @property BOOL de;
 @property NSURLSessionDownloadTask *download;
 @property NSView *setup;
 @property NSTextField *message;
 @property NSProgressIndicator *progress;
+@property NSTextField *progressText;
+@property NSTimer *progressTimer;
+@property int64_t packSize;
 @property NSButton *retry;
 @end
 
@@ -46,20 +49,42 @@ extern BOOL import_disks(NSURL *url,NSString **error);
 - (NSButton *)button:(NSString *)title x:(CGFloat)x w:(CGFloat)width action:(SEL)action {
     NSButton *button=[NSButton buttonWithTitle:title target:self action:action];
     button.frame=NSMakeRect(x,21,width,34);
-    [self.window.contentView addSubview:button];
+    [self.files addSubview:button];
     return button;
 }
+- (void)updateProgress:(NSTimer *)timer {
+    int64_t total=self.packSize;
+    int64_t received=self.download.countOfBytesReceived;
+    if(total<=0||received<0)return;
+    double fraction=MIN(1.,(double)received/total);
+    self.progress.doubleValue=fraction;
+    self.progressText.stringValue=[NSString stringWithFormat:@"%.0f %%",floor(fraction*100)];
+    if(received>=total)
+        self.message.stringValue=[self text:@"Verifying and unpacking the files…"
+                                         de:@"Die Dateien werden geprüft und entpackt …"];
+}
+
 - (void)startDownload:(id)sender {
     self.retry.hidden=YES;
-    self.progress.hidden=NO;
-    [self.progress startAnimation:nil];
+    self.progress.hidden=self.progressText.hidden=NO;
+    self.progress.doubleValue=0;
+    self.progressText.stringValue=@"0 %";
+    self.message.toolTip=nil;
     self.message.stringValue=[self text:@"Downloading graphics, music and guides from GitHub…"
                                      de:@"Grafik, Musik und Handbücher werden von GitHub geladen …"];
+    if(NSProcessInfo.processInfo.environment[@"ATRAIN_LAUNCHER_PREVIEW"].length)return;
+    // A chunked HTTP response can omit Content-Length. The signed
+    // manifest already specifies the exact size of the archive.
+    NSURL *url=[NSBundle.mainBundle URLForResource:@"Work" withExtension:@"plist"];
+    self.packSize=[[NSDictionary dictionaryWithContentsOfURL:url][@"size"] longLongValue];
+    self.progressTimer=[NSTimer timerWithTimeInterval:.2 target:self selector:@selector(updateProgress:)
+                                            userInfo:nil repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:self.progressTimer forMode:NSModalPanelRunLoopMode];
     self.download=download_work(^(NSString *error){
         dispatch_async(dispatch_get_main_queue(), ^{
             self.download=nil;
-            [self.progress stopAnimation:nil];
-            self.progress.hidden=YES;
+            [self.progressTimer invalidate];
+            self.progress.hidden=self.progressText.hidden=YES;
             if(!error){
                 [self refresh];
                 return;
@@ -74,15 +99,15 @@ extern BOOL import_disks(NSURL *url,NSString **error);
 
 - (void)refresh {
     self.setup.hidden=YES;
-    self.status.hidden=NO;
-    self.choose.hidden=self.play.hidden=self.editor.hidden=NO;
+    self.files.hidden=NO;
     NSString *error=nil;
     BOOL ready=disks_ready(&error);
     self.play.enabled=self.editor.enabled=ready;
     self.missingFiles.hidden=ready;
     self.importedFiles.hidden=!ready;
-    NSSize size=NSMakeSize(640,ready?390:508);
+    NSSize size=NSMakeSize(640,ready?342:508);
     if(!NSEqualSizes(self.window.contentView.frame.size,size)){
+        [self.files setFrameSize:NSMakeSize(size.width,size.height-136)];
         [self.window setContentSize:size];
         [self.window center];
     }
@@ -140,62 +165,68 @@ extern BOOL import_disks(NSURL *url,NSString **error);
     heading.alignment=NSTextAlignmentRight;
     heading.textColor=NSColor.secondaryLabelColor;
 
-    self.importedFiles=[[NSView alloc] initWithFrame:NSMakeRect(0,116,640,138)];
+    self.importedFiles=[[NSView alloc] initWithFrame:NSMakeRect(0,116,640,90)];
     [body addSubview:self.importedFiles];
-    [self label:[self text:@"Game files" de:@"Spieldateien"] frame:NSMakeRect(26,85,588,30)
+    [self label:[self text:@"Game files" de:@"Spieldateien"] frame:NSMakeRect(26,38,588,30)
            size:20 weight:NSFontWeightSemibold view:self.importedFiles];
-    NSString *text=[self text:@"A-Train III and the Construction Set use the verified disks in Application Support. You can play offline."
-                           de:@"A-Train III und das Construction Set verwenden die geprüften Disketten in Application Support. Du kannst offline spielen."];
-    [self label:text frame:NSMakeRect(26,36,588,46) size:14 weight:NSFontWeightRegular view:self.importedFiles];
     NSTextField *files=[self label:[names componentsJoinedByString:@"      "] frame:NSMakeRect(27,12,588,22)
                             size:13 weight:NSFontWeightMedium view:self.importedFiles];
     files.font=[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium];
 }
 - (void)windowWillClose:(NSNotification *)note {
+    [self.progressTimer invalidate];
     [self.download cancel];
     [NSApp stopModalWithCode:0];
 }
 - (int)run {
     self.de=[NSLocale.preferredLanguages.firstObject hasPrefix:@"de"];
-    self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,640,390)
+    self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,640,318)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
     self.window.title=@"A-Train III";
     self.window.releasedWhenClosed=NO;
     self.window.delegate=self;
     NSView *body=self.window.contentView;
-    NSView *banner=[[ATBanner alloc] initWithFrame:NSMakeRect(0,254,640,136)];
+    NSView *banner=[[ATBanner alloc] initWithFrame:NSMakeRect(0,182,640,136)];
     banner.autoresizingMask=NSViewMinYMargin;
     [body addSubview:banner];
     [self label:@"A-Train III" frame:NSMakeRect(25,66,290,51) size:38 weight:NSFontWeightBold view:banner].textColor=NSColor.whiteColor;
     [self label:@"Macintosh 1.0" frame:NSMakeRect(27,42,270,24) size:15 weight:NSFontWeightMedium view:banner].textColor=NSColor.whiteColor;
     NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    [self label:[@"Wrapper " stringByAppendingString:version] frame:NSMakeRect(27,21,270,20) size:13 weight:NSFontWeightMedium view:banner].textColor=[NSColor colorWithSRGBRed:1 green:.83 blue:.43 alpha:1];
-    [self setupFiles:body];
-    self.status=[self label:@"" frame:NSMakeRect(26,87,588,22) size:14 weight:NSFontWeightMedium view:body];
+    NSString *build=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+    [self label:[NSString stringWithFormat:@"Wrapper %@ · Build %@",version,build] frame:NSMakeRect(27,21,270,20) size:13 weight:NSFontWeightMedium view:banner].textColor=[NSColor colorWithSRGBRed:1 green:.83 blue:.43 alpha:1];
+    // Keep the disk notices, divider and launch buttons on one screen.
+    // The setup screen is visible until the work pack is installed.
+    self.files=[[NSView alloc] initWithFrame:NSMakeRect(0,0,640,372)];
+    self.files.hidden=YES;
+    [body addSubview:self.files];
+    [self setupFiles:self.files];
+    self.status=[self label:@"" frame:NSMakeRect(26,87,588,22) size:14 weight:NSFontWeightMedium view:self.files];
     NSBox *line=[[NSBox alloc] initWithFrame:NSMakeRect(26,69,588,2)];
-    line.boxType=NSBoxSeparator;[body addSubview:line];
+    line.boxType=NSBoxSeparator;[self.files addSubview:line];
     self.choose=[self button:[self text:@"Import files…" de:@"Dateien importieren…"] x:22 w:184 action:@selector(selectMedia:)];
     self.editor=[self button:@"Construction Set" x:324 w:161 action:@selector(start:)];
     self.play=[self button:[self text:@"Play" de:@"Spielen"] x:490 w:127 action:@selector(start:)];
-    self.setup=[[NSView alloc] initWithFrame:NSMakeRect(0,0,640,254)];
+    self.setup=[[NSView alloc] initWithFrame:NSMakeRect(0,0,640,182)];
     [body addSubview:self.setup];
     [self label:[self text:@"Preparing A-Train III" de:@"A-Train III wird vorbereitet"]
-           frame:NSMakeRect(26,184,588,34) size:20 weight:NSFontWeightSemibold view:self.setup];
-    self.message=[self label:@"" frame:NSMakeRect(26,107,588,65) size:15 weight:NSFontWeightRegular view:self.setup];
-    self.progress=[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(26,87,588,18)];
-    self.progress.indeterminate=YES;
+           frame:NSMakeRect(26,126,588,32) size:20 weight:NSFontWeightSemibold view:self.setup];
+    self.message=[self label:@"" frame:NSMakeRect(26,76,588,42) size:15 weight:NSFontWeightRegular view:self.setup];
+    self.message.textColor=NSColor.secondaryLabelColor;
+    self.progress=[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(26,51,588,18)];
+    self.progress.indeterminate=NO;
+    self.progress.maxValue=1;
     [self.setup addSubview:self.progress];
+    self.progressText=[self label:@"" frame:NSMakeRect(26,20,588,22) size:13 weight:NSFontWeightMedium view:self.setup];
+    self.progressText.alignment=NSTextAlignmentRight;
+    self.progressText.textColor=NSColor.secondaryLabelColor;
     self.retry=[NSButton buttonWithTitle:[self text:@"Try again" de:@"Erneut versuchen"]
                                   target:self action:@selector(startDownload:)];
     self.retry.frame=NSMakeRect(20,21,195,34);
     self.retry.hidden=YES;
     [self.setup addSubview:self.retry];
     if(work_ready()) [self refresh];
-    else{
-        self.status.hidden=self.choose.hidden=self.play.hidden=self.editor.hidden=YES;
-        [self startDownload:nil];
-    }
+    else [self startDownload:nil];
     [self.window center];
     [self.window layoutIfNeeded];
     NSString *snapshot=NSProcessInfo.processInfo.environment[@"ATRAIN_LAUNCHER_PREVIEW"];

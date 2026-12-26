@@ -62,6 +62,52 @@ def run(app,name,seconds,capture=True,**actions):
                    if line.startswith('[view] title=') and not (name=='launch' and line.startswith('[view] title=A-Train Construction Set ')))
     return data
 
+def check_intro_load():
+    # Click the visible, scaled controls through SDL. Supply only the result
+    # of the native file chooser to keep the test unattended.
+    settings=dict(MR_MODALCLICK='',MR_DISPLAY_PREFS_PATH=str(out/'intro-load.plist'),
+                  MR_LANGUAGE='de',MR_ZOOM='3')
+    log=run(game,'intro-open',3,capture=False,MR_TEST_INTRO_CLICK='1020,640,400',
+            MR_OPEN_PATH=str(original),**settings)
+    assert log.count('[File] StandardFile selector 2 ')==1 and "OpenRF 'Example_1.atrain'" in log
+    # Cancel the picker, retry with OK, cancel again, then back out of Load
+    # and confirm the first scenario. The startup dialog must stay alive.
+    log=run(game,'intro-retry',3,capture=False,MR_OPEN_PATH='',
+            MR_TEST_INTRO_CLICK='1020,640,400;912,690,400;1120,690,400;912,690,400',**settings)
+    assert len(re.findall(r'\[File\] StandardFile selector 2 .* -> cancelled',log))==2
+    assert re.search(r'\[view\] window=.* zoom=3 ',log)
+    # Explicitly leaving the chooser before loading used to exit with
+    # status 71 during sound shutdown (PurgeMem).
+    log=run(game,'intro-quit',2,capture=False,MR_TEST_INTRO_CLICK='1120,690,400',**settings)
+    assert 'Returned from entry' in log and '[File] StandardFile' not in log
+    print('Startup Load, cancel, retry, new scenario and quit OK',flush=True)
+
+def check_station_preview():
+    # The dock shortens the viewport. An outline projected twice misses
+    # the fill by several tiles here. Verify both diagonal station sizes.
+    prefs=out/'station-display.plist'
+    for name,y in [('small',801),('large',874)]:
+        prefs.write_bytes(plistlib.dumps(dict(Width=1920,Height=1080,Zoom=3,
+            PanelScale=100,ToolbarScale=100,ModernHouses=True,ToolbarBottom=True,
+            AutoHideMenu=True,ToolbarX=33,ToolbarY=0,GameSpeed=0,SmoothTrains=False,Language=1)))
+        run(game,'preview-'+name,4,MR_DISPLAY_PREFS_PATH=str(prefs),MR_TEST_TOOLS='b',
+            MR_TEST_DOZE='0,0',MR_LANGUAGE='de',MR_ZOOM='3',
+            MR_TEST_TRACK_CURSOR=f'!211,{y},300;463,245,350')
+        with (out/f'preview-{name}.ppm').open('rb') as shot:
+            assert shot.readline().strip()==b'P6'
+            w,h=map(int,shot.readline().split())
+            assert shot.readline().strip()==b'255'
+            rgb=shot.read()
+        def yellow(col,row):
+            i=3*(row*w+col)
+            return rgb[i]>=250 and 218<=rgb[i+1]<=230 and 65<=rgb[i+2]<=80
+        for x,y in [(1558,746),(1620,777),(1433,870),(1371,839)]:
+            # Convert logical points to pixels on both Retina and 1x displays.
+            assert any(yellow(col,row)
+                       for row in range((y-4)*h//1080,(y+4)*h//1080)
+                       for col in range((x-4)*w//1920,(x+4)*w//1920)),(name,x,y)
+    print('Docked station preview corners for both sizes OK',flush=True)
+
 def check_intro_skip(log, cursor):
     # The first click must take us directly to the scenario chooser (PICT 512).
     start=log.index('[intro] picture=257 seconds=8')
@@ -387,6 +433,7 @@ def check_classic_controls():
     print('Classic zoom and speed controls OK',flush=True)
 
 if args.smoke:
+    check_intro_load()
     check_launch()
     check_preferences(False)
     check_preferences(True)
@@ -431,6 +478,8 @@ def tiles(path):
     raise RuntimeError('No tile data')
 
 check_intro_loop()
+check_intro_load()
+check_station_preview()
 check_launch()
 for i in range(1,7):
     log=run(editor,f'example{i}',5,MRCLICK='180,10,22',MR_MENU_PICK=f'190,{10+19*i}',

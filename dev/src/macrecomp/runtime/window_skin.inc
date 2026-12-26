@@ -217,9 +217,8 @@ static void panel_build(Panel *p,int pic){
         well(cell,original_orange(b)?PRIMARY:PAPER);
         SDL_Rect src=project_art((SDL_Rect){r.left,r.top,r.right-r.left,r.bottom-r.top},
             (SDL_Rect){0,0,art[pic].w,art[pic].h},b);
-        src=preview_source(pic,src);
         SDL_Rect artbox=panel_box(p,x,y+1,tw,th-1);
-        SDL_RenderCopy(ren,texture,&src,&artbox);
+        copy_picture(pic,texture,src,artbox);
         panel_hit(p,cell,x+tw/2,y+th/2,1,1);
         if(extra){
             panel_column(p,x+tw,y+6,17,12,x+tw,y+8,x+tw+17,1);

@@ -1975,7 +1975,9 @@ static void guide_border(const SDL_Vertex corners[4],float radius,SDL_Color colo
             }
         }
     }
-    mr_map_geometry(ren,NULL,strip,16,indices,n);
+    // mr_map_geometry already projected the fill corners in place. The
+    // border is built from those screen positions, including any dock offset.
+    SDL_RenderGeometry(ren,NULL,strip,16,indices,n);
 }
 // Ground footprints in the same world pass as the trains and build guides.
 // Shared sides merge into one parcel. Keep the outside edge visible over
@@ -2024,9 +2026,14 @@ static void draw_track_guide(void){
     float sx=(float)w/view_area.w,sy=(float)h/view_area.h;
     SDL_BlendMode blend;SDL_GetRenderDrawBlendMode(ren,&blend);
     SDL_SetRenderDrawBlendMode(ren,SDL_BLENDMODE_BLEND);
+    // The combined station outline and rail use exact lot coordinates.
+    int station=g.count&&mr_map_outline.valid;
+    float bias=station?0.f:.5f;
+    // The bright rail heads sit just above the centre of the ground diamond.
+    float rail_y=station?.75f:bias;
     SDL_FPoint p[3];
     for(int i=0;i<g.count;i++)
-        p[i]=(SDL_FPoint){(g.x[i]-.5f-view_area.x)*sx,(g.y[i]-.5f-view_area.y)*sy};
+        p[i]=(SDL_FPoint){(g.x[i]-bias-view_area.x)*sx,(g.y[i]-rail_y-view_area.y)*sy};
     SDL_FPoint offsets[3]={{0}};
     for(int i=0;i<g.count;i++){
         int prev=i?i-1:0,next=i+1<g.count?i+1:i;
@@ -2064,8 +2071,8 @@ static void draw_track_guide(void){
     for(int i=0;i<4;i++){
         SDL_FPoint point;
         if(mr_map_outline.valid){
-            point.x=(mr_map_outline.x[i]+.5f-view_area.x)*sx;
-            point.y=(mr_map_outline.y[i]+.5f-view_area.y)*sy;
+            point.x=(mr_map_outline.x[i]+bias-view_area.x)*sx;
+            point.y=(mr_map_outline.y[i]+bias-view_area.y)*sy;
         }else point=(SDL_FPoint){p[0].x+ox[i]*sx,p[0].y+oy[i]*sy};
         v[i]=(SDL_Vertex){point,{255,204,23,41},{0,0}};
     }

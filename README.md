@@ -2,7 +2,7 @@
 
 Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.7 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.7/A-Train-III-macOS-universal-1.0.7.zip) · [Release notes](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/tag/v1.0.7)** · [SHA-256](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.7/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+**[Download the 1.0.8 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/A-Train-III-macOS-universal-1.0.8.zip) · [Release notes](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/tag/v1.0.8)** · [SHA-256](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
 
 **Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
 
@@ -43,6 +43,13 @@ Search Google for **`a-train.zip`** or look for **A-Train** at **Macintosh Repos
 **All three disks are required** for both launch options. The extra `Editor.dsk` in the archive is a separate editor and is ignored. The wrapper checks the contents of each disk against [known SHA-256 values](dev/media.json). It keeps the three verified images and reconstructs the resources locally in `~/Library/Application Support/A-Train III/`. After import you can play offline. Save your own maps outside the generated `GameData` folder.
 
 ## What's new in A-Train III for macOS
+
+### New in 1.0.8 (Build 10)
+
+- **Loading a saved game** · Click **Saved Game** on the start screen to open the macOS file picker immediately. If you cancel the picker, use **OK** to try again or select a scenario. Fixed an error when leaving the start screen.
+- **Station construction** · The previews for small and large stations now show the platform on the correct side of the track. The yellow outline stays on the building site with the bottom toolbar in use.
+- **Station removal** · In modern graphics mode, removing a station leaves grass on the cleared tiles. Storage yards keep their paving.
+- **Launcher** · Download progress and disk import instructions appear in separate steps. The banner shows the wrapper version and build number below the Macintosh game version.
 
 ### New in 1.0.7
 

@@ -1,4 +1,4 @@
-# Validation for wrapper 1.0.7
+# Validation for wrapper 1.0.8 (Build 10)
 
 ## Release layout
 
@@ -8,13 +8,13 @@ From the repository root, verify the local archive before extracting it.
 
 ```sh
 RELEASE_DIR="$(mktemp -d)"
-BASE_URL="https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.7"
-curl -fLsS "$BASE_URL/A-Train-III-macOS-universal-1.0.7.zip" -o "$RELEASE_DIR/A-Train-III-macOS-universal-1.0.7.zip"
+BASE_URL="https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8"
+curl -fLsS "$BASE_URL/A-Train-III-macOS-universal-1.0.8.zip" -o "$RELEASE_DIR/A-Train-III-macOS-universal-1.0.8.zip"
 curl -fLsS "$BASE_URL/SHA256SUMS" -o "$RELEASE_DIR/SHA256SUMS"
 (cd "$RELEASE_DIR" && shasum -a 256 -c SHA256SUMS)
 shasum -a 256 work.zip
 export MTL_HUD_ENABLED=1
-python3 -B dev/tests/release.py "$RELEASE_DIR/A-Train-III-macOS-universal-1.0.7.zip" "$HOME/Downloads/a-train.zip"
+python3 -B dev/tests/release.py "$RELEASE_DIR/A-Train-III-macOS-universal-1.0.8.zip" "$HOME/Downloads/a-train.zip"
 ```
 
 The [release test](tests/release.py) checks the ZIP member list and CRCs, extracts the app into a temporary directory, verifies its code signature, macOS 11.0 deployment target in both slices of all four Universal 2 binaries, and checks dependency paths and modern asset checksums. It compares bundle files with original archive members and reconstructed resources. It also checks the two executables for whole embedded disk or cache payloads of at least 64 bytes.
@@ -35,6 +35,8 @@ The importer tests cover the following cases.
 
 The [integration runner](tests/integration.py) uses hidden windows, Metal, isolated preferences and a dummy audio device. See [build commands](BUILD.md#verify-the-result) for invocation. Run one suite at a time per app path. Starting the editor can pause a concurrent game using the same bundle. A successful run clears its temporary files. If the run fails, its first line gives the private diagnostics directory. It contains original data and must stay local.
 
+- Open a saved game directly from the start screen. Cancel the file picker, retry with OK and return to the first scenario. Verify that quitting the chooser exits cleanly.
+- Select both station sizes with the bottom toolbar at 3× map zoom. Check all four corners of the yellow footprint in the Metal output.
 - Open the ski resort advisor in all nine game languages. Verify the rendered heading in both Mac Roman and UTF-8.
 - Open the fifth scenario and operate a junction from the modern timetable. Check that the diagram changes route and all three action buttons register a press.
 - For a visual check, place both ski resort layouts on matching slopes and both sizes of amusement park. Follow moving objects over tile boundaries, rotate the map through all four views and check the lift stations after dark.

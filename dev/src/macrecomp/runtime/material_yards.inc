@@ -1,4 +1,4 @@
-// CODE 1 represents both purchased land and an abandoned rail bed by 2.
+// CODE 1 represents purchased land, removed tracks and cleared stations by 2.
 // Keep a display-only history in world coordinates, independent of scrolling,
 // the graphics mode, and which of the two removal tools made the change.
 #ifdef __APPLE__
@@ -6,25 +6,28 @@
 static const char lawn_attr[]="local.atrain.arm64.cleared-rails.v1";
 #endif
 enum { LAND_CELLS=64*112 };
-static uint8_t last_land[2*LAND_CELLS],rail_lawn[LAND_CELLS/8],storage[LAND_CELLS];
+static uint8_t last_land[2*LAND_CELLS],cleared_lawn[LAND_CELLS/8],storage[LAND_CELLS];
 void mr_storage_open(const char *path){
     invalidate_terrain();
     memset(last_land,0,sizeof last_land);
     memset(storage,0,sizeof storage);
 #ifdef __APPLE__
-    if(path&&getxattr(path,lawn_attr,rail_lawn,sizeof rail_lawn,0,0)==sizeof rail_lawn)return;
+    if(path&&getxattr(path,lawn_attr,cleared_lawn,sizeof cleared_lawn,0,0)==sizeof cleared_lawn)return;
 #endif
-    memset(rail_lawn,0,sizeof rail_lawn);
+    memset(cleared_lawn,0,sizeof cleared_lawn);
 }
 void mr_storage_save(const char *path){
 #ifdef __APPLE__
     // Optional Finder metadata on the newly saved document. Keep the
     // original resource fork byte-compatible with the classic game.
-    for(unsigned i=0;path&&i<sizeof rail_lawn;i++)if(rail_lawn[i]){
-        if(setxattr(path,lawn_attr,rail_lawn,sizeof rail_lawn,0,0))
-            fprintf(stderr,"Cannot save cleared-track display metadata\n");
-        break;
+    if(!path)return;
+    for(unsigned i=0;i<sizeof cleared_lawn;i++)if(cleared_lawn[i]){
+        if(setxattr(path,lawn_attr,cleared_lawn,sizeof cleared_lawn,0,0))
+            fprintf(stderr,"Cannot save cleared-land display metadata\n");
+        return;
     }
+    // Overwriting a save after reusing the last cleared lot.
+    removexattr(path,lawn_attr,0);
 #endif
 }
 static int yard_tile(unsigned raw){
@@ -54,15 +57,20 @@ void mr_storage_update(const uint8_t *map){
         if(old==raw)continue;
         if(ground_or_trees(old)&&ground_or_trees(raw))continue;
         if(local_growth(map,cell,old,raw))continue;
-        if(yard_tile(old)&&yard_tile(raw))continue;
+        if(yard_tile(old)&&yard_tile(raw)&&!(cleared_lawn[cell/8]&(1u<<(cell&7))))continue;
         invalidate_terrain();
         break;
     }
     memset(storage,0,sizeof storage);
     for(int cell=0;cell<LAND_CELLS;cell++){
         unsigned raw=mr_track_raw(map,cell),bit=1u<<(cell&7);
-        if(raw!=2)rail_lawn[cell/8]&=~bit;
-        else if(mr_track_ports(mr_track_raw(last_land,cell)))rail_lawn[cell/8]|=bit;
+        if(raw!=2)cleared_lawn[cell/8]&=~bit;
+        else{
+            unsigned old=mr_track_raw(last_land,cell);
+            // Both platform ends and the centre become owned land. A
+            // nearby station must not immediately pave these lots again.
+            if(mr_track_ports(old)||(old>=256&&mr_station_tile(old-4)))cleared_lawn[cell/8]|=bit;
+        }
         // Station centre, both sizes. Search the same eight rings as
         // freight handling, using doubled X on the staggered grid.
         if(!((raw>=264&&raw<268)||(raw>=272&&raw<276)))continue;
@@ -81,5 +89,5 @@ void mr_storage_update(const uint8_t *map){
 }
 static int paved_storage(unsigned one_based){
     unsigned i=one_based-1;
-    return i<LAND_CELLS&&storage[i]&&!(rail_lawn[i/8]&(1u<<(i&7)));
+    return i<LAND_CELLS&&storage[i]&&!(cleared_lawn[i/8]&(1u<<(i&7)));
 }

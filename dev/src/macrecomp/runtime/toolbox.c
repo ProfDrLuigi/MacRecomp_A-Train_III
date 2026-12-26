@@ -1590,6 +1590,18 @@ static int modal_filter_event(uint32_t filter,uint32_t dialog,uint32_t item_hit,
     SP=original_sp;
     return handled;
 }
+/* A-Train draws the scenario chooser itself. Use its live button table in
+ * dialog coordinates, so the targets follow the intro scale and location. */
+enum { SCENARIO_CANCEL=8, SCENARIO_LOAD=9, SCENARIO_CHOICE=0xfc0fc };
+static int startup_chooser(uint32_t filter,uint32_t dialog,Rect *bounds){
+    return !mr_editor_mode && filter==0x241404 && dialog && dialog==m68k_r32(0xfadaa)
+        && m68k_r32(0xfb0fc)==35 && !mr_game_window_visible() && mr_modal_bounds(bounds);
+}
+static Rect scenario_button(Rect bounds,int item){
+    uint32_t p=0xfc2ac+24*item; /* state, left, top, width, height, label */
+    int x=bounds.left+m68k_r16(p+6),y=bounds.top+m68k_r16(p+10);
+    return (Rect){y,x,y+m68k_r16(p+18),x+m68k_r16(p+14)};
+}
 static void apply_stock_page(uint32_t dialog);
 static void run_modal_filter(uint32_t filter,uint32_t item_hit) {
     uint32_t dialog=g_front_dlg;
@@ -1615,6 +1627,24 @@ static void run_modal_filter(uint32_t filter,uint32_t item_hit) {
             plat_get_mouse(&h,&v);
             for(int i=g_nwins-1;i>=0;i--) if(g_win_pending[i]&&g_wins[i]&&m68k_r8(g_wins[i]+110)){
                 what=6;msg=(int)g_wins[i];g_win_pending[i]=0;break;
+            }
+        }
+        Rect bounds;
+        if((what==1||what==3)&&startup_chooser(filter,dialog,&bounds)){
+            Rect load=scenario_button(bounds,SCENARIO_LOAD);
+            Rect cancel=scenario_button(bounds,SCENARIO_CANCEL);
+            if(what==1&&pt_in_rect(h,v,&load)){
+                /* Select Load, then send Return through the same filter as
+                 * OK. The original loader owns the reply and validation. */
+                modal_filter_event(filter,dialog,item_hit,what,msg,h,v,modifiers);
+                if(g_front_dlg!=dialog||m68k_r32(SCENARIO_CHOICE)!=SCENARIO_LOAD)return;
+                what=3;msg=13;
+            }else if(m68k_r32(SCENARIO_CHOICE)==SCENARIO_LOAD &&
+                     (what==1?pt_in_rect(h,v,&cancel):(msg&255)==27)){
+                /* After dismissing the file picker, back out of Load
+                 * without invoking the original startup Quit command. */
+                Rect first=scenario_button(bounds,1);
+                what=1;msg=0;h=(first.left+first.right)/2;v=(first.top+first.bottom)/2;
             }
         }
         if(what==3&&(msg&255)==27){
@@ -2611,11 +2641,15 @@ MRMapOutline mr_map_outline;
 // CODE 1, 0x20120 draws every construction/removal footprint, including
 // the larger and asymmetric ones. Keep its actual corners in port space.
 static MRMapOutline tool_path;
-static int path_count,tool_x,tool_y;
+static int path_count,tool_x,tool_y,station_build;
 static void tool_vertex(int move,int x,int y){
     if(move){
-        path_count=0;tool_path.valid=0;
+        path_count=0;tool_path.valid=0;station_build=0;
         if(M.a[6]>M.memsize-16)return;
+        // The build call passes the tool kind after its two dimensions.
+        // Removal uses a single diamond, even for a three-lot platform.
+        if(M.a[6]<=M.memsize-28&&m68k_r32(M.a[6]+24)==11)
+            station_build=m68k_r32(M.a[6]+16)==3||m68k_r32(M.a[6]+20)==3;
         tool_x=(int32_t)m68k_r32(M.a[6]+8);
         tool_y=(int32_t)m68k_r32(M.a[6]+12);
     }
@@ -2637,6 +2671,38 @@ static void restore_guide(uint32_t *frame,Rect map,const uint32_t colors[16],
         if(map_valid[pos])frame[(size_t)y*QD_W+x]=colors[map_pixels[pos]&15];
     }
 }
+// QuickDraw has projected the first lot, but its rectangle still extends
+// downwards in screen space. Project the length from that same end, not
+// from the centre. The track lies one full lot on the platform side.
+static void station_guide(Rect map){
+    unsigned choice=m68k_r32(mr_editor_mode?0xfbb50:0xfc7f8);
+    if(choice>=8)return;
+    unsigned slot=mr_station_slot(choice);
+    int axis=slot&1?5:3;
+    // The guest keeps the cursor at the first lot after a successful
+    // click. Do not draw the guide across the newly built station.
+    unsigned col=m68k_r32(mr_editor_mode?0xff0be:0xfef8e);
+    unsigned row=m68k_r32(mr_editor_mode?0xff0ba:0xfef8a);
+    int centre=col<64&&row<112?mr_next_cell(row*64+col,axis):-1;
+    const uint8_t *land=mr_track_map();
+    if(land&&centre>=0&&mr_track_raw(land,centre)==slot+4){
+        mr_map_outline.valid=0;
+        return;
+    }
+    MRTrackEnd along=mr_track_end(axis+2*mr_map_turn);
+    MRTrackEnd side=mr_station_side(mr_oriented_slot(slot));
+    int x=map.left+tool_x+16,y=map.top+tool_y+8;
+    for(int i=0;i<2;i++){
+        int a=x+(6*i-1)*along.x,b=y+(6*i-1)*along.y;
+        mr_map_outline.x[3*i]=a-side.x;
+        mr_map_outline.y[3*i]=b-side.y;
+        mr_map_outline.x[1+i]=a+side.x;
+        mr_map_outline.y[1+i]=b+side.y;
+        mr_track_guide.x[i]=a+2*side.x;
+        mr_track_guide.y[i]=b+2*side.y;
+    }
+    mr_track_guide.count=2;
+}
 static void track_guide_frame(uint32_t *frame,Rect map,const uint32_t colors[16]){
     if(!mr_houses_enabled||M.memsize<0xff35a||!mr_has_floating_palette())return;
     int left=QD_W,right=0,top=QD_H,bottom=0;
@@ -2655,6 +2721,7 @@ static void track_guide_frame(uint32_t *frame,Rect map,const uint32_t colors[16]
             if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;
         }
         restore_guide(frame,map,colors,left-1,top-1,right+2,bottom+2);
+        if(!placing&&station_build)station_guide(map);
         return;
     }
     MRTrackGuide guide={0};
@@ -4884,6 +4951,12 @@ void m68k_trap(uint16_t raw){
         const uint32_t floor = 0x00010000u;
         M.d[0] = SP > floor ? SP - floor : 0; } break;
     case 0xA01C: /*FreeMem*/ M.d[0]=heap_free(); break;
+    case 0xA04D: { /* PurgeMem: the sound module requests 8 MiB on shutdown.
+                     * Handles in this heap are never purgeable. */
+        int err=M.d[0]<=heap_free()?0:-108;
+        m68k_w16(0x220,(uint16_t)err); /* MemErr */
+        M.d[0]=(uint32_t)err;
+    } break;
     case 0xA11A: /*GetZone*/ M.a[0]=m68k_r32(0x2AA); M.d[0]=0; break;
     /* Report what is actually left rather than a flattering constant: a title
      * that is told there is room and then cannot allocate has no way to cope,
