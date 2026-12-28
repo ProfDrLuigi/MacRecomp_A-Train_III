@@ -1,10 +1,17 @@
-# A-Train III for macOS
+# A-Train III for macOS and Windows
 
-Build a railway, watch a city grow around it, then ride the evening train home. This independent macOS project brings the Macintosh edition of **A-Train** and its **Construction Set** together in one native app. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
+Build a railway, watch a city grow around it, then ride the evening train home. This independent project brings the Macintosh edition of **A-Train** and its **Construction Set** to macOS and Windows. Play with the original artwork or switch to a new isometric landscape with animated trains, lit buildings and a redesigned interface.
 
-**[Download the 1.0.8 Universal wrapper](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/A-Train-III-macOS-universal-1.0.8.zip) · [Release notes](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/tag/v1.0.8)** · [SHA-256](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/SHA256SUMS) · [Setup](#getting-started) · [Build from source](dev/BUILD.md)
+## Download 1.0.8 (Build 10)
 
-**Universal 2 · Apple silicon and Intel Macs · macOS 11.0 Big Sur or later (Metal-capable Mac) · Your own Macintosh game and Construction Set disks required**
+| Platform | Wrapper | SHA-256 |
+| --- | --- | --- |
+| macOS 11.0 or later · Apple silicon and Intel | [macOS Universal 2 ZIP](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/A-Train-III-macOS-universal-1.0.8.zip) | [macOS checksum](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/SHA256SUMS) |
+| Windows 10 or 11 · x64 | [Windows x64 ZIP](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/A-Train-III-Windows-x64-1.0.8.zip) | [Windows checksum](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/download/v1.0.8/SHA256SUMS-windows) |
+
+[Release notes](https://github.com/ProfDrLuigi/MacRecomp_A-Train_III/releases/tag/v1.0.8) · [Getting started](#getting-started) · [Build for macOS](dev/BUILD.md)
+
+**Both editions require your own three Macintosh disk images.** The launcher downloads the modern graphics, soundtrack and guides on first launch.
 
 [![An express train passes through town in the modern view with the camera following Train 2](screenshots/ride-along.jpg)](screenshots/ride-along.jpg)
 
@@ -20,6 +27,17 @@ Build a railway, watch a city grow around it, then ride the evening train home. 
 </details>
 
 ## Getting started
+
+### Windows x64
+
+1. Extract the entire ZIP into a folder and run **A-Train III.exe**. Keep the DLLs and **A-Train Construction Set.exe** in the same folder. The ZIP includes all third-party runtime libraries.
+2. Connect to the internet for the first launch. The launcher downloads and verifies [work.zip](work.zip), which contains the artwork, music and guides. If the download fails, click **Select work.zip …** and choose a local copy of the project pack.
+3. Click **Import files …** and choose your Macintosh **a-train.zip** or one of the three disk images in a folder containing all three. After verification, choose **Play** or **Construction Set**.
+4. To play the new soundtrack, open **Preferences**, enable **Use Music**, select **Music – Modern** and confirm with **OK**. You can change the soundtrack during play. Press **F1** to open the guide.
+
+Windows stores the imported disks, project pack and settings in `%LOCALAPPDATA%\A-Train III\`. To update, extract the new ZIP and start the new executable. The launcher reuses your imported disks and settings.
+
+### macOS
 
 1. Unzip the **wrapper** above, move **A-Train III.app** to Applications and open it. This build is ad hoc signed. Apple has not notarized it.
 2. On first launch, connect to the internet. The launcher downloads [work.zip](work.zip) from this repository, verifies its SHA-256 checksum and installs the modern artwork, music, font and illustrated guides in `~/Library/Application Support/A-Train III/work/`. If the connection drops, click **Try again**.
@@ -40,16 +58,22 @@ Search Google for **`a-train.zip`** or look for **A-Train** at **Macintosh Repos
 | `Color.dsk` | `67ab7f7100b5850bdf33ba18d55e9cf2f792c07580d987fae408f69f978edaf6` |
 | `ConstructionSet.dsk` | `4d0ec8a1962cebf1e62017b24d6b5ca7b00272de9cbd4ee8533d1e1355a14791` |
 
-**All three disks are required** for both launch options. The extra `Editor.dsk` in the archive is a separate editor and is ignored. The wrapper checks the contents of each disk against [known SHA-256 values](dev/media.json). It keeps the three verified images and reconstructs the resources locally in `~/Library/Application Support/A-Train III/`. After import you can play offline. Save your own maps outside the generated `GameData` folder.
+**All three disks are required** for both launch options. The extra `Editor.dsk` in the archive is a separate editor and is ignored. The wrapper checks the contents of each disk against [known SHA-256 values](dev/media.json). It keeps the three verified images and reconstructs the resources locally in `~/Library/Application Support/A-Train III/` on macOS and `%LOCALAPPDATA%\A-Train III\` on Windows. After import you can play offline. Save your own maps outside the generated `GameData` folder.
 
-## What's new in A-Train III for macOS
+## What's new in 1.0.8 (Build 10)
 
-### New in 1.0.8 (Build 10)
+### Windows x64
+
+The first Windows release includes the game, Construction Set, both graphics modes and both soundtracks. The Windows launcher verifies the same Macintosh disks as the macOS edition. The bundled AAC decoder plays the 17 modern tracks through SDL. The game and editor were tested together with the Windows launcher.
+
+### macOS
 
 - **Loading a saved game** · Click **Saved Game** on the start screen to open the macOS file picker immediately. If you cancel the picker, use **OK** to try again or select a scenario. Fixed an error when leaving the start screen.
 - **Station construction** · The previews for small and large stations now show the platform on the correct side of the track. The yellow outline stays on the building site with the bottom toolbar in use.
 - **Station removal** · In modern graphics mode, removing a station leaves grass on the cleared tiles. Storage yards keep their paving.
 - **Launcher** · Download progress and disk import instructions appear in separate steps. The banner shows the wrapper version and build number below the Macintosh game version.
+
+## Earlier macOS releases
 
 ### New in 1.0.7
 
@@ -176,7 +200,7 @@ The **Construction Set** is integrated into the same app. Launch it directly fro
 - Start with a new, empty grass map in modern mode or choose one of the six original example maps.
 - Shape rivers, lakes, islands and mountains, place airports and harbours, paint land tiles, lay track, build towns and factories, and set the starting capital.
 - Modern terrain and construction previews, improved selection buttons, consistent margins and readable dialogs make the editor easier to use.
-- Use the same map navigation, resolution, zoom, full-screen and graphics options as in the game. Choose the interface language in **Options → Preferences** in either graphics mode or **Language** in the macOS menu bar.
+- Use the same map navigation, resolution, zoom, full-screen and graphics options as in the game. Choose the interface language in **Options → Preferences** in either graphics mode. On macOS you can also use the **Language** menu.
 - Save your own scenarios and load them back into the game to test your railway.
 
 | Drawing rivers in the Construction Set | Crops and freight storage in the game |
@@ -203,12 +227,12 @@ Menus, toolbar labels and tooltips, dialogs and reports use the selected languag
 
 The Help menu opens illustrated, searchable HTML handbooks for the [game](dev/help/index.html) and the [Construction Set](dev/help/construction-set.html), written for this project in all nine supported languages. They explain the railway, timetable, freight, economy, controls, modern rendering, map editing and scenario settings. Browse by topic, search the full guide, navigate back and forward, or change language in the handbook itself. Zoom with the **− / 100% / +** controls or **⌘−**, **⌘+** and **⌘0**.
 
-When the verified Macintosh ZIP also contains the original PDF manuals and addenda, import copies them into your local Application Support folder. Open them from Help. Existing locally prepared OCR readers can also be opened from Help. The first-run download includes the newly written guides and screenshots. Original manual files and OCR content stay in the user’s own local data.
+On macOS, when the verified Macintosh ZIP also contains the original PDF manuals and addenda, import copies them into your local Application Support folder. Open them from Help. Existing locally prepared OCR readers can also be opened from Help. The first-run download includes the newly written guides and screenshots. Original manual files and OCR content stay in the user’s own local data.
 
 ## How it works
 
-The build translates the Macintosh 68000 code ahead of time into native Universal 2 (arm64 and x86_64) executables using [MacRecomp](https://github.com/sp00nznet/macrecomp). A compatibility layer handles the Macintosh Toolbox calls. SDL presents the game through Metal, and AppKit provides the launcher and native dialogs. No classic Mac OS installation is required.
+The build translates the Macintosh 68000 code ahead of time into native executables using [MacRecomp](https://github.com/sp00nznet/macrecomp). A compatibility layer handles the Macintosh Toolbox calls. The macOS edition uses AppKit and SDL with Metal. Windows uses a Win32 launcher and dialogs, SDL with Direct3D and FFmpeg for the modern soundtrack. Both editions run without a classic Mac OS installation.
 
-The [developer folder](dev/README.md) contains the import code, runtime, build scripts and [release checks](dev/VALIDATION.md). Rebuilding requires the same three disk images.
+The [developer folder](dev/README.md) contains the macOS import code, runtime, build scripts and [release checks](dev/VALIDATION.md). Rebuilding requires the same three disk images.
 
 This is an independent fan project. The original game and Construction Set are the work of Artdink and Maxis. See [credits](dev/Credits.txt) and the [MacRecomp license](dev/LICENSE-macrecomp).
